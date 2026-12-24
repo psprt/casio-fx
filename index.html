@@ -1,0 +1,1695 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="obsidian" data-lcd="classic">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#141923" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="991CN CW" />
+  <title>CASIO fx-991CN CW — WebAssembly 模拟器</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <script>
+    /* Early parallel preloader: stream-decompress ROM & cache config before WASM boot */
+    (function () {
+      var CACHE = 'casio-991cw-v1';
+      var cacheP = ('caches' in window) ? caches.open(CACHE).catch(function () { return null; }) : Promise.resolve(null);
+
+      function fetchCached(cache, url) {
+        if (!cache) return fetch(url);
+        return cache.match(url).then(function (hit) {
+          if (hit && hit.ok) return hit;
+          return fetch(url).then(function (res) {
+            if (res && res.ok) { try { cache.put(url, res.clone()).catch(function () {}); } catch (_) {} }
+            return res;
+          });
+        }).catch(function () { return fetch(url); });
+      }
+
+      async function streamGzip(res, hintBytes) {
+        if (typeof DecompressionStream !== 'function' || !res.body) {
+          return new Uint8Array(await res.arrayBuffer());
+        }
+        var buf = new Uint8Array(Math.max(1024, hintBytes || 1048576));
+        var offset = 0;
+        var reader = res.body.pipeThrough(new DecompressionStream('gzip')).getReader();
+        while (true) {
+          var step = await reader.read();
+          if (step.done) break;
+          var val = step.value;
+          if (offset + val.byteLength > buf.length) {
+            var next = new Uint8Array(Math.max(buf.length * 2, offset + val.byteLength));
+            next.set(buf.subarray(0, offset));
+            buf = next;
+          }
+          buf.set(val, offset);
+          offset += val.byteLength;
+        }
+        return buf.subarray(0, offset);
+      }
+
+      var early = {
+        romP: cacheP.then(function (c) {
+          return fetchCached(c, './roms/fx-991cncw/rom.bin.gz').then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status + ' loading rom.bin.gz');
+            return streamGzip(r, 1048576);
+          });
+        }),
+        cfgP: cacheP.then(function (c) {
+          return fetchCached(c, './roms/fx-991cncw/con_fig.bin').then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status + ' loading con_fig.bin');
+            return r.arrayBuffer().then(function (b) { return new Uint8Array(b); });
+          });
+        })
+      };
+      early.romP.catch(function () {});
+      early.cfgP.catch(function () {});
+      window.__casioEarly = early;
+    })();
+  </script>
+  <style>
+    :root {
+      --app-vh: 100dvh;
+      --bg: #0c1017;
+      --bg-glow: rgba(56, 189, 248, 0.08);
+      --chassis-top: #262b33;
+      --chassis-mid: #1c2026;
+      --chassis-bot: #13161b;
+      --chassis-edge: rgba(255, 255, 255, 0.09);
+      --chassis-shadow: 0 28px 64px rgba(0, 0, 0, 0.65), 0 4px 16px rgba(0, 0, 0, 0.45);
+      --bezel: #0d1014;
+      --bezel-rim: rgba(255, 255, 255, 0.08);
+      --brand-fg: #e2e8f0;
+      --brand-sub: #a0abb8;
+      --legend-shift: #7dd3fc;
+      --legend-lbl: #cbd5e1;
+      --key-ctrl-top: #323741;
+      --key-ctrl-bot: #22262e;
+      --key-ctrl-fg: #e5e9f0;
+      --key-sci-top: #2d323b;
+      --key-sci-bot: #1e2228;
+      --key-sci-fg: #eef2f7;
+      --key-num-top: #3b4049;
+      --key-num-bot: #2b2f36;
+      --key-num-fg: #f8fafc;
+      --key-shift-top: #3b6fd8;
+      --key-shift-bot: #1e4294;
+      --key-shift-fg: #eff6ff;
+      --key-exe-top: #4b5563;
+      --key-exe-bot: #343b45;
+      --key-exe-fg: #ffffff;
+      --key-ac-top: #3e4551;
+      --key-ac-bot: #2b303a;
+      --key-edge: rgba(255, 255, 255, 0.09);
+      --key-shadow: rgba(0, 0, 0, 0.72);
+      --dpad-well: rgba(0, 0, 0, 0.36);
+      --bar-bg: rgba(20, 25, 35, 0.78);
+      --bar-border: rgba(255, 255, 255, 0.09);
+      --bar-fg: #e2e8f0;
+      --bar-muted: #8b95a5;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.16);
+      --lcd-bg: #d4dfd3;
+      --lcd-bg-2: #c6d3c4;
+      --lcd-ink: #1e345a;
+      --lcd-ink-rgb: 30, 52, 90;
+    }
+
+    html[data-theme="ivory"] {
+      --bg: #e7ebf0;
+      --bg-glow: rgba(37, 99, 235, 0.07);
+      --chassis-top: #f7f8fa;
+      --chassis-mid: #eceff3;
+      --chassis-bot: #dfe4eb;
+      --chassis-edge: rgba(255, 255, 255, 0.9);
+      --chassis-shadow: 0 24px 56px rgba(15, 23, 42, 0.18), 0 4px 14px rgba(15, 23, 42, 0.09);
+      --bezel: #1e242d;
+      --bezel-rim: rgba(15, 23, 42, 0.14);
+      --brand-fg: #1e293b;
+      --brand-sub: #475569;
+      --legend-shift: #0369a1;
+      --legend-lbl: #334155;
+      --key-ctrl-top: #e2e7ee;
+      --key-ctrl-bot: #cbd3de;
+      --key-ctrl-fg: #1e293b;
+      --key-sci-top: #d8dfe8;
+      --key-sci-bot: #c1cad6;
+      --key-sci-fg: #0f172a;
+      --key-num-top: #ffffff;
+      --key-num-bot: #e6ebf2;
+      --key-num-fg: #0f172a;
+      --key-shift-top: #3b82f6;
+      --key-shift-bot: #1d4ed8;
+      --key-shift-fg: #ffffff;
+      --key-exe-top: #334155;
+      --key-exe-bot: #1e293b;
+      --key-exe-fg: #ffffff;
+      --key-ac-top: #e2e8f0;
+      --key-ac-bot: #cbd5e1;
+      --key-edge: rgba(255, 255, 255, 0.85);
+      --key-shadow: rgba(15, 23, 42, 0.25);
+      --dpad-well: rgba(15, 23, 42, 0.08);
+      --bar-bg: rgba(255, 255, 255, 0.82);
+      --bar-border: rgba(15, 23, 42, 0.1);
+      --bar-fg: #0f172a;
+      --bar-muted: #475569;
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.12);
+    }
+
+    html[data-theme="glacier"] {
+      --bg: #0c1726;
+      --bg-glow: rgba(96, 165, 250, 0.14);
+      --chassis-top: #26384e;
+      --chassis-mid: #1a2738;
+      --chassis-bot: #111b28;
+      --chassis-edge: rgba(186, 230, 253, 0.14);
+      --chassis-shadow: 0 28px 64px rgba(2, 8, 22, 0.68), 0 4px 16px rgba(2, 8, 22, 0.45);
+      --bezel: #09111b;
+      --bezel-rim: rgba(186, 230, 253, 0.12);
+      --brand-fg: #e0f2fe;
+      --brand-sub: #93c5fd;
+      --legend-shift: #fde68a;
+      --legend-lbl: #bfdbfe;
+      --key-ctrl-top: #2d425c;
+      --key-ctrl-bot: #1d2d40;
+      --key-ctrl-fg: #e0f2fe;
+      --key-sci-top: #293c54;
+      --key-sci-bot: #1b2839;
+      --key-sci-fg: #f0f9ff;
+      --key-num-top: #3a526e;
+      --key-num-bot: #27394f;
+      --key-num-fg: #f8fafc;
+      --key-shift-top: #0ea5e9;
+      --key-shift-bot: #0369a1;
+      --key-shift-fg: #f0f9ff;
+      --key-exe-top: #3b82f6;
+      --key-exe-bot: #1d4ed8;
+      --key-exe-fg: #ffffff;
+      --key-ac-top: #334e6b;
+      --key-ac-bot: #22354a;
+      --key-edge: rgba(186, 230, 253, 0.12);
+      --key-shadow: rgba(0, 6, 16, 0.72);
+      --dpad-well: rgba(2, 8, 20, 0.42);
+      --bar-bg: rgba(14, 24, 38, 0.8);
+      --bar-border: rgba(147, 197, 253, 0.14);
+      --bar-fg: #e0f2fe;
+      --bar-muted: #93c5fd;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.18);
+    }
+
+    html[data-lcd="classic"] { --lcd-bg: #d5e0d4; --lcd-bg-2: #c6d3c4; --lcd-ink: #1e345a; }
+    html[data-lcd="paper"]   { --lcd-bg: #f4f5f0; --lcd-bg-2: #e7e9e1; --lcd-ink: #172030; }
+    html[data-lcd="sage"]    { --lcd-bg: #c9dcc6; --lcd-bg-2: #b4cbb0; --lcd-ink: #132a20; }
+    html[data-lcd="night"]   { --lcd-bg: #131c28; --lcd-bg-2: #0d141d; --lcd-ink: #a5e8ff; }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse 68% 55% at 50% 18%, var(--bg-glow), transparent 72%),
+        var(--bg);
+      color: var(--bar-fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      height: var(--app-vh, 100dvh);
+      width: 100%;
+      padding: max(8px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+      gap: 10px;
+    }
+
+    /* Compact floating top toolbar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: nowrap;
+      max-width: min(376px, 96vw);
+      width: 100%;
+      padding: 5px 8px;
+      border-radius: 14px;
+      background: var(--bar-bg);
+      border: 1px solid var(--bar-border);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      z-index: 20;
+    }
+    .tb-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      margin-right: auto;
+      padding: 0 4px;
+    }
+    .tb-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #f59e0b; flex-shrink: 0;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.55);
+      transition: background 0.25s, box-shadow 0.25s;
+    }
+    .tb-dot.ok { background: #10b981; box-shadow: 0 0 8px rgba(16, 185, 129, 0.6); }
+    .tb-dot.err { background: #ef4444; box-shadow: 0 0 8px rgba(239, 68, 68, 0.6); }
+    .tb-name { font-size: 12.5px; font-weight: 700; letter-spacing: 0.01em; white-space: nowrap; }
+    .tb-ver { font-size: 10.5px; color: var(--bar-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .tb-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--bar-fg);
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .tb-btn:hover { background: rgba(127, 149, 175, 0.14); border-color: var(--bar-border); }
+    .tb-btn.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(56, 189, 248, 0.35); }
+    .tb-btn.icon-only { padding: 0 6px; width: 28px; justify-content: center; }
+
+    /* Stage */
+    .stage {
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Authentic fx-991CN CW Vector Chassis */
+    .calc-chassis {
+      width: min(376px, 96vw);
+      max-height: 100%;
+      padding: clamp(8px, 1.4dvh, 14px) 16px clamp(10px, 1.6dvh, 16px);
+      border-radius: 26px 26px 32px 32px;
+      background: linear-gradient(180deg, var(--chassis-top) 0%, var(--chassis-mid) 52%, var(--chassis-bot) 100%);
+      border: 1px solid var(--chassis-edge);
+      box-shadow: var(--chassis-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -3px 8px rgba(0, 0, 0, 0.32);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      container-type: inline-size;
+    }
+
+    /* Header: CASIO branding + solar panel */
+    .calc-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 1px 4px 8px;
+      flex-shrink: 0;
+    }
+    .brand-col { display: flex; flex-direction: column; gap: 1px; line-height: 1.15; }
+    .brand-logo {
+      font-size: clamp(14px, 4.4cqw, 17px);
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: var(--brand-fg);
+      font-family: "Arial Black", "Helvetica Neue", system-ui, sans-serif;
+    }
+    .brand-model { font-size: clamp(10px, 2.95cqw, 11.5px); font-weight: 600; color: var(--brand-fg); margin-top: 2px; }
+    .brand-sub { font-size: clamp(8.5px, 2.5cqw, 9.8px); color: var(--brand-sub); }
+    .solar-panel {
+      width: 44%;
+      height: clamp(28px, 8.6cqw, 35px);
+      border-radius: 5px;
+      background:
+        repeating-linear-gradient(90deg, transparent 0, transparent 24.4%, rgba(255, 210, 180, 0.09) 24.4%, rgba(255, 210, 180, 0.09) 25%),
+        linear-gradient(180deg, #3a2321 0%, #241514 55%, #1c1010 100%);
+      border: 1.5px solid rgba(0, 0, 0, 0.65);
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.08);
+      flex-shrink: 0;
+    }
+
+    /* Beveled LCD */
+    .lcd-bezel {
+      background: var(--bezel);
+      border-radius: 13px;
+      padding: 8px 9px 7px;
+      border: 1px solid var(--bezel-rim);
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .lcd-screen {
+      background: linear-gradient(180deg, var(--lcd-bg) 0%, var(--lcd-bg-2) 100%);
+      border-radius: 6px;
+      padding: 5px 6px 4px;
+      box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      position: relative;
+      overflow: hidden;
+    }
+    .lcd-screen.with-grid::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px);
+      background-size: 3px 3px;
+      opacity: 0.7;
+    }
+    .lcd-status {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 14px;
+      padding: 0 2px;
+      gap: 1px;
+      color: var(--lcd-ink);
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-weight: 700;
+    }
+    .st-ind {
+      font-size: clamp(6.8px, 2.05cqw, 8px);
+      line-height: 1;
+      opacity: 0.08;
+      transition: opacity 0.06s linear;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      padding: 0.5px 1.2px;
+    }
+    html[data-lcd="night"] .st-ind { opacity: 0.1; }
+    .st-ind.box {
+      border: 1px solid currentColor;
+      border-radius: 1.5px;
+      padding: 0.5px 1.6px;
+      font-size: clamp(6.2px, 1.85cqw, 7.2px);
+    }
+    .st-ind.on { opacity: 0.92; }
+
+    #lcd-canvas {
+      width: 100%;
+      aspect-ratio: 192 / 63;
+      height: auto;
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    .lcd-classwiz {
+      text-align: right;
+      font-size: clamp(8.5px, 2.4cqw, 10px);
+      font-weight: 500;
+      letter-spacing: 0.22em;
+      color: rgba(255, 255, 255, 0.76);
+      padding-right: 4px;
+      font-family: "Avenir Next", "Century Gothic", system-ui, sans-serif;
+    }
+
+    /* Loading overlay inside LCD */
+    .lcd-loading {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--lcd-ink);
+      background: rgba(213, 224, 212, 0.85);
+      transition: opacity 0.25s;
+      z-index: 2;
+    }
+    html[data-lcd="night"] .lcd-loading { background: rgba(19, 28, 40, 0.88); }
+    .lcd-loading.hide { opacity: 0; pointer-events: none; }
+
+    /* Keypad Grid */
+    .keypad {
+      flex: 0 1 auto;
+      display: flex;
+      flex-direction: column;
+      padding-top: clamp(5px, 0.9dvh, 10px);
+      gap: clamp(3px, 0.65dvh, 8px);
+    }
+
+    .kp-row-top {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      grid-template-rows: auto auto auto;
+      gap: clamp(3px, 0.55dvh, 6px) 6px;
+      align-items: end;
+      flex: none;
+    }
+    .kp-row-sci {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 0 6px;
+      flex: none;
+      align-items: end;
+    }
+    .kp-row-num {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: clamp(3px, 0.55dvh, 6px) 8px;
+      flex: none;
+      align-items: end;
+    }
+
+    .key-wrap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      width: 100%;
+      height: auto;
+      min-height: 0;
+    }
+    .key-wrap.page-rocker {
+      grid-column: 6;
+      grid-row: 1 / 3;
+      height: 100%;
+      align-self: stretch;
+      justify-content: flex-end;
+      padding-top: 15px;
+    }
+    .rocker-pill {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      overflow: hidden;
+      background: linear-gradient(180deg, var(--key-ctrl-top), var(--key-ctrl-bot));
+      border: 1px solid var(--key-edge);
+      box-shadow: 0 3px 0 var(--key-shadow), 0 4px 8px rgba(0, 0, 0, 0.28);
+    }
+    .rocker-half {
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      border: none;
+      background: transparent;
+      color: var(--key-ctrl-fg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 2px 0;
+      transition: background 0.08s;
+    }
+    .rocker-half svg { display: block; width: 22px; height: 22px; max-width: 68%; max-height: 78%; pointer-events: none; }
+    .rocker-half + .rocker-half { border-top: 1px solid rgba(0, 0, 0, 0.25); }
+    .rocker-half:active, .rocker-half.is-pressed { background: rgba(0, 0, 0, 0.22); }
+
+    .key-legend {
+      position: relative;
+      width: 100%;
+      height: clamp(11px, 1.65dvh, 14px);
+      flex-shrink: 0;
+      margin-bottom: 2px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      font-size: clamp(8px, 2.45cqw, 9.8px);
+      line-height: 1;
+      font-weight: 600;
+      color: var(--legend-lbl);
+      white-space: nowrap;
+      pointer-events: none;
+      letter-spacing: -0.01em;
+    }
+    .key-legend.shift-leg {
+      color: var(--legend-shift);
+      justify-content: flex-start;
+      padding-left: 3px;
+    }
+    .key-legend.shift-center {
+      color: var(--legend-shift);
+      justify-content: center;
+    }
+    .key-legend .leg-sub {
+      color: var(--legend-shift);
+      font-size: 0.94em;
+    }
+    .key-wrap.has-tall-leg .key-legend { height: clamp(12px, 1.9dvh, 15.5px); }
+
+    .ckey {
+      width: 100%;
+      height: clamp(22px, 3.6dvh, 33px);
+      border-radius: 999px;
+      border: 1px solid var(--key-edge);
+      background: linear-gradient(180deg, var(--key-ctrl-top) 0%, var(--key-ctrl-bot) 100%);
+      color: var(--key-ctrl-fg);
+      box-shadow: 0 3px 0 var(--key-shadow), 0 4px 8px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      font-family: inherit;
+      font-size: clamp(11px, 3.3cqw, 13px);
+      font-weight: 600;
+      cursor: pointer;
+      position: relative;
+      flex-shrink: 0;
+      transition: transform 0.05s ease, box-shadow 0.05s ease, filter 0.08s ease;
+    }
+    .ckey.is-ctrl { border-radius: 999px; width: 92%; height: clamp(22px, 3.6dvh, 33px); }
+    .ckey.is-dpad {
+      border-radius: 11px;
+      width: 96%;
+      height: clamp(22px, 3.6dvh, 33px);
+      background: linear-gradient(180deg, var(--key-ctrl-top) 0%, var(--key-ctrl-bot) 100%);
+    }
+    .ckey.is-dpad.ok { border-radius: 11px; font-size: clamp(9.5px, 2.9cqw, 11.5px); font-weight: 800; letter-spacing: 0.04em; }
+    .ckey.is-power { width: 78%; height: clamp(20px, 3.3dvh, 30px); }
+    .ckey.is-shift {
+      background: linear-gradient(180deg, var(--key-shift-top) 0%, var(--key-shift-bot) 100%);
+      color: var(--key-shift-fg);
+      border-color: rgba(191, 219, 254, 0.35);
+      box-shadow: 0 3px 0 #112a63, 0 4px 10px rgba(37, 99, 235, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    }
+    .ckey.is-sci {
+      background: linear-gradient(180deg, var(--key-sci-top) 0%, var(--key-sci-bot) 100%);
+      color: var(--key-sci-fg);
+      border-radius: 999px;
+      height: clamp(20px, 3.25dvh, 29px);
+      font-size: clamp(9.8px, 3cqw, 11.5px);
+      font-weight: 600;
+    }
+    .ckey.is-num {
+      background: linear-gradient(180deg, var(--key-num-top) 0%, var(--key-num-bot) 100%);
+      color: var(--key-num-fg);
+      border-radius: 999px;
+      height: clamp(24px, 3.9dvh, 34px);
+      font-size: clamp(14px, 4.5cqw, 17.5px);
+      font-weight: 650;
+    }
+    .ckey.is-op {
+      background: linear-gradient(180deg, var(--key-num-top) 0%, var(--key-num-bot) 100%);
+      color: var(--key-num-fg);
+      border-radius: 999px;
+      height: clamp(24px, 3.9dvh, 34px);
+      font-size: clamp(15px, 4.8cqw, 18.5px);
+      font-weight: 500;
+    }
+    .ckey.is-ac {
+      background: linear-gradient(180deg, var(--key-ac-top) 0%, var(--key-ac-bot) 100%);
+      color: var(--key-num-fg);
+      border-radius: 999px;
+      height: clamp(24px, 3.9dvh, 34px);
+      font-size: clamp(12px, 3.8cqw, 14.5px);
+      font-weight: 700;
+    }
+    .ckey.is-fmt {
+      background: linear-gradient(180deg, var(--key-num-top) 0%, var(--key-num-bot) 100%);
+      color: var(--key-num-fg);
+      border-radius: 999px;
+      height: clamp(24px, 3.9dvh, 34px);
+      font-size: clamp(9px, 2.75cqw, 10.5px);
+      font-weight: 700;
+    }
+    .ckey.is-exe {
+      background: linear-gradient(180deg, var(--key-exe-top) 0%, var(--key-exe-bot) 100%);
+      color: var(--key-exe-fg);
+      border-radius: 999px;
+      height: clamp(24px, 3.9dvh, 34px);
+      font-size: clamp(12px, 3.7cqw, 14px);
+      font-weight: 750;
+      letter-spacing: 0.03em;
+    }
+    .ckey:hover { filter: brightness(1.07); }
+    .ckey:active, .ckey.is-pressed {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 var(--key-shadow), 0 1px 3px rgba(0, 0, 0, 0.3), inset 0 1px 2px rgba(0, 0, 0, 0.28);
+      filter: brightness(0.95);
+    }
+    .ckey svg { display: block; width: 58%; height: 58%; max-width: 22px; max-height: 22px; pointer-events: none; }
+    .ckey.is-sci svg { width: 68%; height: 68%; max-width: 26px; max-height: 22px; }
+    .ckey .k-italic { font-family: "Times New Roman", "Cambria Math", Georgia, serif; font-style: italic; font-size: 1.15em; }
+    .ckey .k-math { font-family: "Cambria Math", "Times New Roman", Georgia, serif; font-size: 0.98em; }
+    .ckey .k-pow10 { font-size: 0.8em; font-weight: 600; letter-spacing: -0.03em; }
+    .ckey .k-fmt { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.05; gap: 1px; }
+
+    /* Modals & Popovers */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 100;
+      background: rgba(6, 10, 18, 0.62);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 390px;
+      max-height: 82vh;
+      background: #171d27;
+      color: #f1f5f9;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 16px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    html[data-theme="ivory"] .modal-card {
+      background: #ffffff;
+      color: #0f172a;
+      border-color: rgba(15, 23, 42, 0.12);
+    }
+    .modal-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 15px; border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+      font-size: 13.5px; font-weight: 700;
+    }
+    .modal-body { padding: 13px 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 11px; font-size: 12.5px; }
+    .seg-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .seg-btn {
+      flex: 1; min-width: 68px; height: 32px; border-radius: 9px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(148, 163, 184, 0.08);
+      color: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .seg-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .field-lbl { font-size: 11.5px; font-weight: 600; opacity: 0.72; margin-bottom: 4px; }
+    .snap-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(148, 163, 184, 0.06);
+    }
+    .snap-meta { min-width: 0; flex: 1; }
+    .snap-name { font-weight: 600; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .snap-time { font-size: 10.5px; opacity: 0.65; }
+    .action-btn {
+      height: 32px; padding: 0 11px; border-radius: 9px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(148, 163, 184, 0.1);
+      color: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    }
+    .action-btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .action-btn.danger { color: #f87171; border-color: rgba(248, 113, 113, 0.35); }
+    .inp-txt {
+      width: 100%; height: 32px; border-radius: 9px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(148, 163, 184, 0.08);
+      color: inherit; padding: 0 10px; font-size: 12.5px; outline: none;
+    }
+    .qr-box {
+      padding: 10px; border-radius: 10px;
+      background: rgba(148, 163, 184, 0.1);
+      word-break: break-all; font-family: ui-monospace, Consolas, monospace; font-size: 11.5px;
+    }
+    .toast {
+      position: fixed;
+      bottom: max(16px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%) translateY(18px);
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.9);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s, transform 0.18s;
+      z-index: 200;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 480px) {
+      .app-shell { padding: max(4px, env(safe-area-inset-top)) 4px max(6px, env(safe-area-inset-bottom)); gap: 6px; }
+      .topbar { padding: 4px 6px; gap: 3px; border-radius: 12px; }
+      .tb-ver { display: none; }
+      .tb-btn span.hide-sm { display: none; }
+      .calc-chassis {
+        width: min(392px, 98vw);
+        border-radius: 22px 22px 28px 28px;
+        padding: 10px 12px 13px;
+      }
+      .keypad { gap: clamp(4px, 0.85dvh, 7px); padding-top: 6px; }
+      .kp-row-top { gap: clamp(4px, 0.7dvh, 6px) 5px; }
+      .kp-row-sci { gap: 0 5px; }
+      .kp-row-num { gap: clamp(4px, 0.7dvh, 6px) 6px; }
+    }
+    @media (max-height: 700px) {
+      .app-shell { gap: 4px; padding-top: 4px; padding-bottom: 4px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div class="topbar">
+      <div class="tb-title">
+        <span class="tb-dot" id="status-dot"></span>
+        <span class="tb-name" id="tb-model-name">fx-991CN CW</span>
+        <span class="tb-ver" id="tb-ver">WASM 载入中…</span>
+      </div>
+      <button type="button" class="tb-btn" id="btn-qr" style="display:none" title="查看二维码链接">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h3"/></svg>
+        <span class="hide-sm">QR</span>
+      </button>
+      <button type="button" class="tb-btn icon-only" id="btn-pause" title="暂停 / 继续">
+        <svg id="ico-pause" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8 5v14M16 5v14"/></svg>
+      </button>
+      <button type="button" class="tb-btn icon-only" id="btn-reset" title="复位">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      </button>
+      <button type="button" class="tb-btn icon-only" id="btn-snaps" title="快照存档">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+      </button>
+      <button type="button" class="tb-btn icon-only" id="btn-settings" title="外观与 ROM 设置">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+
+    <div class="stage">
+      <!-- Default Vector Hardware Chassis -->
+      <div class="calc-chassis" id="calc-chassis" role="application" aria-label="CASIO fx-991CN CW">
+        <div class="calc-head">
+          <div class="brand-col">
+            <div class="brand-logo">CASIO</div>
+            <div class="brand-model" id="chassis-model">fx-991CN CW</div>
+            <div class="brand-sub">中文版</div>
+          </div>
+          <div class="solar-panel" title="太阳能电池"></div>
+        </div>
+
+        <div class="lcd-bezel">
+          <div class="lcd-screen with-grid" id="lcd-screen">
+            <div class="lcd-loading" id="lcd-loading">正在启动 WASM 核心…</div>
+            <div class="lcd-status" id="lcd-status"></div>
+            <canvas id="lcd-canvas" width="192" height="63"></canvas>
+          </div>
+          <div class="lcd-classwiz">CLASSWIZ</div>
+        </div>
+
+        <div class="keypad" id="keypad"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings & Custom ROM Modal -->
+  <div class="modal-backdrop" id="modal-settings">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="设置">
+      <div class="modal-head">
+        <span>外观与固件设置</span>
+        <button type="button" class="tb-btn icon-only" data-close="modal-settings">✕</button>
+      </div>
+      <div class="modal-body">
+        <div>
+          <div class="field-lbl">机身配色</div>
+          <div class="seg-row" id="theme-row">
+            <button type="button" class="seg-btn active" data-set-theme="obsidian">曜石黑</button>
+            <button type="button" class="seg-btn" data-set-theme="ivory">象牙白</button>
+            <button type="button" class="seg-btn" data-set-theme="glacier">冰川蓝</button>
+          </div>
+        </div>
+        <div>
+          <div class="field-lbl">屏幕色调</div>
+          <div class="seg-row" id="lcd-row">
+            <button type="button" class="seg-btn active" data-set-lcd="classic">经典灰绿</button>
+            <button type="button" class="seg-btn" data-set-lcd="paper">纯白纸感</button>
+            <button type="button" class="seg-btn" data-set-lcd="sage">护眼青灰</button>
+            <button type="button" class="seg-btn" data-set-lcd="night">夜间暗色</button>
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+          <input type="checkbox" id="chk-grid" checked />
+          <span>LCD 点阵像素纹理</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+          <input type="checkbox" id="chk-shadow" checked />
+          <span>LCD 液晶余晖残影</span>
+        </label>
+        <div style="border-top:1px solid rgba(148,163,184,0.2);padding-top:10px;">
+          <div class="field-lbl">自定义 ROM</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <label class="action-btn" style="flex:1;">
+              选择 rom.bin + con_fig.bin
+              <input type="file" id="inp-custom-rom" multiple accept=".bin,.dmp" hidden />
+            </label>
+            <button type="button" class="action-btn" id="btn-restore-builtin">恢复内置 CW</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Snapshots Modal -->
+  <div class="modal-backdrop" id="modal-snaps">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="快照存档">
+      <div class="modal-head">
+        <span>快照存档</span>
+        <button type="button" class="tb-btn icon-only" data-close="modal-snaps">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;gap:6px;">
+          <input type="text" class="inp-txt" id="inp-snap-name" placeholder="输入存档备注…" maxlength="40" />
+          <button type="button" class="action-btn primary" id="btn-snap-save" style="flex-shrink:0;">保存</button>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <label class="action-btn" style="flex:1;">
+            导入 .snap 文件
+            <input type="file" id="inp-snap-import" accept=".snap,.bin" hidden />
+          </label>
+          <button type="button" class="action-btn" id="btn-ram-clear">清空 RAM</button>
+        </div>
+        <div id="snap-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- QR Modal -->
+  <div class="modal-backdrop" id="modal-qr">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="二维码内容">
+      <div class="modal-head">
+        <span>ClassWiz 二维码</span>
+        <button type="button" class="tb-btn icon-only" data-close="modal-qr">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="qr-box" id="qr-text"></div>
+        <div style="display:flex;gap:8px;">
+          <a class="action-btn primary" id="qr-open" target="_blank" rel="noopener noreferrer" style="flex:1;text-decoration:none;">打开链接</a>
+          <button type="button" class="action-btn" id="qr-copy" style="flex:1;">复制内容</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="./CasioEmuCore.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      const $ = (id) => document.getElementById(id);
+      const STATUS_LABELS = [
+        { t: 'S', box: true, title: 'SHIFT' },
+        { t: '√□', box: false, title: 'MathI/O' },
+        { t: 'D', box: true, title: 'Deg' },
+        { t: 'R', box: true, title: 'Rad' },
+        { t: 'G', box: true, title: 'Gra' },
+        { t: 'FIX', box: false, title: 'FIX' },
+        { t: 'SCI', box: false, title: 'SCI' },
+        { t: 'f(x)', box: true, title: 'f(x)' },
+        { t: 'E', box: false, title: 'Eng' },
+        { t: 'i', box: false, title: 'Complex' },
+        { t: '∠', box: false, title: 'Angle' },
+        { t: '⇩', box: false, title: 'With down' },
+        { t: '✓', box: false, title: 'Verify' },
+        { t: 'g(x)', box: true, title: 'g(x)' },
+        { t: '◀', box: false, title: 'Left' },
+        { t: '▼', box: false, title: 'Down' },
+        { t: '▲', box: false, title: 'Up' },
+        { t: '▶', box: false, title: 'Right' },
+        { t: '⏸', box: false, title: 'Pause' },
+        { t: '☀', box: false, title: 'Solar' }
+      ];
+
+      const LCD_INK_COLORS = {
+        classic: [30, 52, 90],
+        paper:   [23, 32, 48],
+        sage:    [19, 42, 32],
+        night:   [165, 232, 255]
+      };
+
+      const ICO = {
+        power: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 3v8"/><path d="M7.05 5.64a8 8 0 1 0 9.9 0"/></svg>',
+        home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>',
+        settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/></svg>',
+        back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>',
+        shift: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l7 8h-4v7H9v-7H5l7-8z"/></svg>',
+        vars: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h6m0 0l-2-2m2 2l-2 2M9 16H3m0 0l2-2m-2 2l2 2"/><rect x="11.5" y="5.5" width="9.5" height="13" rx="2"/><text x="16.2" y="15.2" text-anchor="middle" fill="currentColor" stroke="none" font-size="10" font-style="italic" font-family="Georgia,serif">x</text></svg>',
+        book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M2 5.5A2.5 2.5 0 0 1 4.5 4H12v15.5H4.5A2.5 2.5 0 0 0 2 21V5.5z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 4H12v15.5h7.5A2.5 2.5 0 0 1 22 21V5.5z"/></svg>',
+        dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="2.2"/></svg>',
+        up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',
+        down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+        left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',
+        right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
+        pgup: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M7 12l5-5 5 5"/><path d="M7 17.5l5-5 5 5"/></svg>',
+        pgdn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6.5l5 5 5-5"/><path d="M7 12l5 5 5-5"/></svg>',
+        del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 6H9l-6 6 6 6h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/></svg>',
+        fmt: '<svg viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h17l-3-3"/><path d="M21 9H4l3 3"/></svg>',
+        frac: '<svg viewBox="0 0 26 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="1.8" width="8" height="6" rx="1" fill="currentColor"/><path d="M4 10h18" stroke-width="1.9" stroke-linecap="round"/><rect x="9" y="12.2" width="8" height="6" rx="1"/></svg>',
+        sqrt: '<svg viewBox="0 0 28 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l3.2 5L10.5 3.5H25"/><rect x="13" y="7" width="8.5" height="8" rx="1" fill="currentColor" stroke="none"/></svg>',
+        pow: '<svg viewBox="0 0 26 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="7.5" width="9" height="9" rx="1" fill="currentColor" stroke="none"/><rect x="15" y="2.2" width="6.5" height="6.5" rx="1"/></svg>',
+        sq: '<svg viewBox="0 0 26 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="7.5" width="9.5" height="9.5" rx="1" fill="currentColor" stroke="none"/><text x="18" y="9" text-anchor="middle" fill="currentColor" stroke="none" font-size="9.5" font-weight="700">2</text></svg>'
+      };
+
+      const toastTimer = { id: 0 };
+      function toast(msg, ms = 1900) {
+        const el = $('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer.id);
+        toastTimer.id = setTimeout(() => el.classList.remove('show'), ms);
+      }
+
+      /* Build 20-icon LCD status bar */
+      const statusEls = [];
+      (function buildStatusBar() {
+        const bar = $('lcd-status');
+        STATUS_LABELS.forEach((s) => {
+          const span = document.createElement('span');
+          span.className = 'st-ind' + (s.box ? ' box' : '');
+          span.textContent = s.t;
+          span.title = s.title;
+          bar.appendChild(span);
+          statusEls.push(span);
+        });
+      })();
+
+      /* Build exact 48-key fx-991CN CW hardware layout */
+      const keyButtons = new Map(); // kiko -> Set<HTMLElement>
+      function registerKeyBtn(kiko, btn) {
+        if (!keyButtons.has(kiko)) keyButtons.set(kiko, new Set());
+        keyButtons.get(kiko).add(btn);
+        btn.dataset.kiko = String(kiko);
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+          pressKey(kiko, true);
+        });
+        const rel = () => pressKey(kiko, false);
+        btn.addEventListener('pointerup', rel);
+        btn.addEventListener('pointercancel', rel);
+        btn.addEventListener('lostpointercapture', rel);
+      }
+
+      function mkKey(opts) {
+        const w = document.createElement('div');
+        w.className = 'key-wrap' + (opts.tallLeg ? ' has-tall-leg' : '');
+        if (opts.style) w.style.cssText = opts.style;
+        if (opts.leg) {
+          const l = document.createElement('div');
+          l.className = 'key-legend' + (opts.shiftLeg ? ' shift-leg' : (opts.shiftCenter ? ' shift-center' : ''));
+          l.innerHTML = opts.leg;
+          w.appendChild(l);
+        }
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ckey ' + (opts.cls || '');
+        b.innerHTML = opts.html;
+        b.setAttribute('aria-label', opts.aria || opts.leg || '');
+        registerKeyBtn(opts.kiko, b);
+        w.appendChild(b);
+        return w;
+      }
+
+      (function buildKeypad() {
+        const kp = $('keypad');
+
+        /* Top control cluster (6 cols x 3 rows) */
+        const top = document.createElement('div');
+        top.className = 'kp-row-top';
+        const place = (el, col, row) => { el.style.gridColumn = String(col); el.style.gridRow = String(row); top.appendChild(el); };
+
+        place(mkKey({ kiko: 0xff, leg: '开机', cls: 'is-ctrl is-power', html: ICO.power, aria: '开机 ON' }), 1, 1);
+        place(mkKey({ kiko: 0x17, leg: '主屏幕', cls: 'is-ctrl', html: ICO.home, aria: '主屏幕 HOME' }), 2, 1);
+        place(mkKey({ kiko: 0x37, cls: 'is-dpad', html: ICO.up, aria: '上' }), 4, 1);
+
+        // Page Up/Down joined rocker pill at col 6 spanning rows 1-2
+        const rockerWrap = document.createElement('div');
+        rockerWrap.className = 'key-wrap page-rocker';
+        const pill = document.createElement('div');
+        pill.className = 'rocker-pill';
+        const bPgUp = document.createElement('button');
+        bPgUp.type = 'button'; bPgUp.className = 'rocker-half'; bPgUp.innerHTML = ICO.pgup; bPgUp.setAttribute('aria-label', '上翻页');
+        const bPgDn = document.createElement('button');
+        bPgDn.type = 'button'; bPgDn.className = 'rocker-half'; bPgDn.innerHTML = ICO.pgdn; bPgDn.setAttribute('aria-label', '下翻页');
+        registerKeyBtn(0x57, bPgUp);
+        registerKeyBtn(0x56, bPgDn);
+        pill.appendChild(bPgUp); pill.appendChild(bPgDn);
+        rockerWrap.appendChild(pill);
+        top.appendChild(rockerWrap);
+
+        place(mkKey({ kiko: 0x06, leg: '设置', cls: 'is-ctrl', html: ICO.settings, aria: '设置 SETTINGS' }), 1, 2);
+        place(mkKey({ kiko: 0x16, cls: 'is-ctrl', html: ICO.back, aria: '返回 BACK' }), 2, 2);
+        place(mkKey({ kiko: 0x26, cls: 'is-dpad', html: ICO.left, aria: '左' }), 3, 2);
+        place(mkKey({ kiko: 0x36, cls: 'is-dpad ok', html: 'OK', aria: '确认 OK' }), 4, 2);
+        place(mkKey({ kiko: 0x46, cls: 'is-dpad', html: ICO.right, aria: '右' }), 5, 2);
+
+        place(mkKey({ kiko: 0x05, leg: 'SHIFT', shiftCenter: true, cls: 'is-ctrl is-shift', html: ICO.shift, aria: 'SHIFT' }), 1, 3);
+        place(mkKey({ kiko: 0x15, leg: '变量', cls: 'is-ctrl', html: ICO.vars, aria: '变量 VARIABLE' }), 2, 3);
+        place(mkKey({ kiko: 0x25, leg: '功能', cls: 'is-ctrl', html: '<span class="k-italic">f<span style="font-style:normal;font-size:0.8em">(</span>x<span style="font-style:normal;font-size:0.8em">)</span></span>', aria: '功能 f(x)' }), 3, 3);
+        place(mkKey({ kiko: 0x35, cls: 'is-dpad', html: ICO.down, aria: '下' }), 4, 3);
+        place(mkKey({ kiko: 0x45, leg: '目录', cls: 'is-ctrl', html: ICO.book, aria: '目录 CATALOG' }), 5, 3);
+        place(mkKey({ kiko: 0x55, leg: '工具', cls: 'is-ctrl', html: ICO.dots, aria: '工具 TOOLS' }), 6, 3);
+
+        /* Scientific Row 1 */
+        const sci1 = document.createElement('div');
+        sci1.className = 'kp-row-sci';
+        [
+          { kiko: 0x04, leg: '° \' ″', shiftLeg: true, html: '<span class="k-italic">x</span>', aria: 'x' },
+          { kiko: 0x14, leg: '■<span style="font-size:0.85em">□⁄□</span>', shiftLeg: true, html: ICO.frac, aria: '分数' },
+          { kiko: 0x24, leg: 'ⁿ√□', shiftLeg: true, html: ICO.sqrt, aria: '根号' },
+          { kiko: 0x34, leg: '■⁻¹', shiftLeg: true, html: ICO.pow, aria: '幂' },
+          { kiko: 0x44, leg: 'log', shiftLeg: true, html: ICO.sq, aria: '平方' },
+          { kiko: 0x54, leg: 'ln', shiftLeg: true, html: '<span class="k-math" style="font-size:0.86em">log<sub>■</sub>□</span>', aria: '对数' }
+        ].forEach((k) => sci1.appendChild(mkKey({ ...k, cls: 'is-sci' })));
+
+        /* Scientific Row 2 */
+        const sci2 = document.createElement('div');
+        sci2.className = 'kp-row-sci';
+        [
+          { kiko: 0x03, leg: '<i>e</i>', shiftLeg: true, html: '(−)', aria: '负号' },
+          { kiko: 0x13, leg: 'sin⁻¹', shiftLeg: true, html: 'sin', aria: 'sin' },
+          { kiko: 0x23, leg: 'cos⁻¹', shiftLeg: true, html: 'cos', aria: 'cos' },
+          { kiko: 0x33, leg: 'tan⁻¹', shiftLeg: true, html: 'tan', aria: 'tan' },
+          { kiko: 0x43, leg: '=', shiftLeg: true, html: '(', aria: '左括号' },
+          { kiko: 0x53, leg: ',', shiftLeg: true, html: ')', aria: '右括号' }
+        ].forEach((k) => sci2.appendChild(mkKey({ ...k, cls: 'is-sci' })));
+
+        /* Numeric Rows (4 rows x 5 cols) */
+        const num = document.createElement('div');
+        num.className = 'kp-row-num';
+        [
+          { kiko: 0x02, leg: 'π', shiftLeg: true, cls: 'is-num', html: '7', aria: '7' },
+          { kiko: 0x12, leg: '∠', shiftLeg: true, cls: 'is-num', html: '8', aria: '8' },
+          { kiko: 0x22, leg: '<i>i</i>', shiftLeg: true, cls: 'is-num', html: '9', aria: '9' },
+          { kiko: 0x32, leg: '插入', cls: 'is-ac', html: ICO.del, aria: '退格删除' },
+          { kiko: 0x42, leg: '关机', cls: 'is-ac', html: 'AC', aria: 'AC' },
+
+          { kiko: 0x01, leg: 'A', shiftLeg: true, cls: 'is-num', html: '4', aria: '4' },
+          { kiko: 0x11, leg: 'B', shiftLeg: true, cls: 'is-num', html: '5', aria: '5' },
+          { kiko: 0x21, leg: 'C', shiftLeg: true, cls: 'is-num', html: '6', aria: '6' },
+          { kiko: 0x31, leg: '∫<sub>■</sub><sup>□</sup>', shiftLeg: true, tallLeg: true, cls: 'is-op', html: '×', aria: '乘' },
+          { kiko: 0x41, leg: 'd/dx', shiftLeg: true, cls: 'is-op', html: '÷', aria: '除' },
+
+          { kiko: 0x00, leg: 'D', shiftLeg: true, cls: 'is-num', html: '1', aria: '1' },
+          { kiko: 0x10, leg: 'E', shiftLeg: true, cls: 'is-num', html: '2', aria: '2' },
+          { kiko: 0x20, leg: 'F', shiftLeg: true, cls: 'is-num', html: '3', aria: '3' },
+          { kiko: 0x30, leg: 'nPr', shiftLeg: true, cls: 'is-op', html: '+', aria: '加' },
+          { kiko: 0x40, leg: 'nCr', shiftLeg: true, cls: 'is-op', html: '−', aria: '减' },
+
+          { kiko: 0x64, leg: '<i>x</i>', shiftLeg: true, cls: 'is-num', html: '0', aria: '0' },
+          { kiko: 0x63, leg: '<i>y</i>', shiftLeg: true, cls: 'is-num', html: '.', aria: '小数点' },
+          { kiko: 0x62, leg: '<i>z</i>', shiftLeg: true, cls: 'is-num', html: '<span class="k-pow10">×10<sup>■</sup></span>', aria: '×10^x' },
+          { kiko: 0x61, leg: 'Ans', shiftLeg: true, cls: 'is-fmt', html: '<span class="k-fmt"><span>格式</span>' + ICO.fmt + '</span>', aria: '格式 FORMAT' },
+          { kiko: 0x60, leg: '≈', shiftLeg: true, cls: 'is-exe', html: 'EXE', aria: 'EXE' }
+        ].forEach((k) => num.appendChild(mkKey(k)));
+
+        kp.appendChild(top);
+        kp.appendChild(sci1);
+        kp.appendChild(sci2);
+        kp.appendChild(num);
+      })();
+
+      /* Binary con_fig.bin parser (matches CasioEmuMsvc v51/v52) */
+      class BinReader {
+        constructor(u8) { this.v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); this.b = u8; this.o = 0; this.eof = false; }
+        get remain() { return this.b.byteLength - this.o; }
+        has(n) { return this.o + n <= this.b.byteLength; }
+        u8() { if (!this.has(1)) { this.eof = true; return 0; } return this.v.getUint8(this.o++); }
+        u16() { if (!this.has(2)) { this.eof = true; return 0; } const x = this.v.getUint16(this.o, true); this.o += 2; return x; }
+        i32() { if (!this.has(4)) { this.eof = true; return 0; } const x = this.v.getInt32(this.o, true); this.o += 4; return x; }
+        u64() { if (!this.has(8)) { this.eof = true; return 0; } const x = Number(this.v.getBigUint64(this.o, true)); this.o += 8; return x; }
+        bool() { return this.u8() !== 0; }
+        str() { const n = this.u64(); if (n < 0 || n > this.remain) { this.eof = true; return ''; } const s = new TextDecoder().decode(this.b.subarray(this.o, this.o + n)); this.o += n; return s; }
+        vec() { const n = this.u64(); if (n < 0 || n > this.remain + 1 || n > 100000) { this.eof = true; return []; } return Array.from({ length: n }); }
+      }
+
+      function parseConfigBin(u8) {
+        const r = new BinReader(u8);
+        const header = r.str();
+        if (!/Emulator Configuration file v\d+/.test(header)) {
+          throw new Error('无效的 con_fig.bin 文件头');
+        }
+        const cfg = {};
+        cfg.csr_mask = r.u16();
+        cfg.hardware_id = r.u16();
+        cfg.real_hardware = r.bool();
+        cfg.pd_value = r.u8();
+        cfg.buttons = r.vec().map(() => ({ rect: { x: r.i32(), y: r.i32(), w: r.i32(), h: r.i32() }, kiko: r.i32(), keyname: r.str() }));
+        cfg.sprites = {};
+        r.vec().forEach(() => {
+          const k = r.str();
+          cfg.sprites[k] = { src: { x: r.i32(), y: r.i32(), w: r.i32(), h: r.i32() }, dest: { x: r.i32(), y: r.i32(), w: r.i32(), h: r.i32() } };
+        });
+        cfg.ink_color = { r: r.i32(), g: r.i32(), b: r.i32() };
+        cfg.interface_path = r.str();
+        cfg.model_name = r.str();
+        cfg.rom_path = r.str();
+        cfg.flash_path = r.str();
+        cfg.legacy_ko = false;
+        if (!r.eof && r.remain >= 6) {
+          r.bool(); // enable_new_screen
+          r.bool(); // is_sample_rom
+          cfg.legacy_ko = r.bool();
+        }
+        return cfg;
+      }
+
+      /* Emulator state */
+      let Module = null;
+      let coreReady = false;
+      let emuRunning = false;
+      let activeCfg = null;
+      let activeModelId = 'fx-991cncw';
+      let lcdW = 192, lcdH = 63;
+      let lcdImgData = null;
+      let lastStatusSig = '';
+      let lastQr = '';
+      let qrTick = 0;
+      let rafId = 0;
+      let currentLcdTint = 'classic';
+      let screenShadow = true;
+      const pressedSet = new Set();
+
+      const lcdCanvas = $('lcd-canvas');
+      const lcdCtx = lcdCanvas.getContext('2d');
+      lcdCtx.imageSmoothingEnabled = false;
+
+      function ccall(fn, ret, types, args) {
+        return Module.ccall(fn, ret || 'number', types || [], args || []);
+      }
+      function passBytes(u8) {
+        const ptr = Module._malloc(Math.max(1, u8.length));
+        if (u8.length) Module.HEAPU8.set(u8, ptr);
+        return ptr;
+      }
+
+      function pressKey(kiko, down) {
+        if (!coreReady || !Module) return;
+        const set = keyButtons.get(kiko);
+        if (down) {
+          if (pressedSet.has(kiko)) return;
+          pressedSet.add(kiko);
+          if (set) set.forEach((b) => b.classList.add('is-pressed'));
+          if (navigator.vibrate) { try { navigator.vibrate(8); } catch (_) {} }
+        } else {
+          if (!pressedSet.has(kiko)) return;
+          pressedSet.delete(kiko);
+          if (set) set.forEach((b) => b.classList.remove('is-pressed'));
+        }
+        try { ccall('casioemu_core_button_event', 'number', ['number', 'number'], [kiko, down ? 1 : 0]); } catch (_) {}
+      }
+
+      function releaseAllKeys() {
+        for (const kiko of Array.from(pressedSet)) pressKey(kiko, false);
+      }
+      window.addEventListener('blur', releaseAllKeys);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') {
+          releaseAllKeys();
+          saveRamAuto();
+        }
+      });
+
+      /* Desktop physical keyboard mapping */
+      const KEY_TO_KIKO = {
+        '0': 0x64, '1': 0x00, '2': 0x10, '3': 0x20, '4': 0x01, '5': 0x11, '6': 0x21,
+        '7': 0x02, '8': 0x12, '9': 0x22, '.': 0x63, '+': 0x30, '-': 0x40, '*': 0x31, '/': 0x41,
+        '(': 0x43, ')': 0x53, 'x': 0x04, 'X': 0x04,
+        'Enter': 0x60, 'Backspace': 0x32, 'Delete': 0x32, ' ': 0x42, 'Escape': 0x16,
+        'ArrowUp': 0x37, 'ArrowDown': 0x35, 'ArrowLeft': 0x26, 'ArrowRight': 0x46,
+        'PageUp': 0x57, 'PageDown': 0x56, 'Home': 0x17, 'F1': 0xff,
+        'Shift': 0x05, 's': 0x13, 'c': 0x23, 't': 0x33, 'r': 0x24, 'f': 0x14, 'p': 0x34,
+        'l': 0x54, 'o': 0x36, 'm': 0x45, 'v': 0x15
+      };
+      const heldDomKeys = new Map();
+      window.addEventListener('keydown', (e) => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+        if (document.querySelector('.modal-backdrop.open')) {
+          if (e.key === 'Escape') document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
+          return;
+        }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const kiko = KEY_TO_KIKO[e.key];
+        if (kiko === undefined) return;
+        e.preventDefault();
+        if (e.repeat) return;
+        heldDomKeys.set(e.code, kiko);
+        pressKey(kiko, true);
+      });
+      window.addEventListener('keyup', (e) => {
+        const kiko = heldDomKeys.get(e.code);
+        if (kiko !== undefined) {
+          heldDomKeys.delete(e.code);
+          pressKey(kiko, false);
+        }
+      });
+
+      /* LCD frame & status render loop */
+      function renderFrame() {
+        if (!coreReady || !Module) return;
+        try { ccall('casioemu_core_update_frame'); } catch (_) { return; }
+        const w = ccall('casioemu_core_frame_width');
+        const h = ccall('casioemu_core_frame_height');
+        if (w <= 0 || h <= 0) return;
+        if (w !== lcdW || h !== lcdH) {
+          lcdW = w; lcdH = h;
+          lcdCanvas.width = w; lcdCanvas.height = h;
+          lcdImgData = lcdCtx.createImageData(w, h);
+        }
+        const ptr = ccall('casioemu_core_frame_ptr');
+        if (ptr) {
+          if (!lcdImgData) lcdImgData = lcdCtx.createImageData(w, h);
+          const src = Module.HEAPU8.subarray(ptr, ptr + w * h * 4);
+          const dst = lcdImgData.data;
+          // ClassWiz II outputs baseline alpha ~71 for OFF pixels (4-level: 71, 135, 199, 255).
+          // Subtract baseline so OFF pixels are transparent and LCD renders crystal-clear.
+          const isCw2 = !activeCfg || activeCfg.hardware_id === 5;
+          for (let i = 0; i < dst.length; i += 4) {
+            dst[i] = src[i];
+            dst[i + 1] = src[i + 1];
+            dst[i + 2] = src[i + 2];
+            const a = src[i + 3];
+            if (isCw2) {
+              dst[i + 3] = a <= 76 ? 0 : Math.min(255, Math.round(((a - 71) / 184) * 255));
+            } else {
+              dst[i + 3] = a;
+            }
+          }
+          lcdCtx.putImageData(lcdImgData, 0, 0);
+        }
+
+        const nSt = ccall('casioemu_core_status_alpha_len');
+        const pSt = nSt ? ccall('casioemu_core_status_alpha_ptr') : 0;
+        if (nSt > 0 && pSt) {
+          const alpha = Module.HEAPU8.subarray(pSt, pSt + nSt);
+          const thresh = (!activeCfg || activeCfg.hardware_id === 5) ? 120 : 16;
+          const onArr = [];
+          for (let i = 0; i < statusEls.length && i < alpha.length; i++) {
+            if (alpha[i] > thresh) onArr.push(i);
+          }
+          const sig = onArr.join(',');
+          if (sig !== lastStatusSig) {
+            lastStatusSig = sig;
+            for (let i = 0; i < statusEls.length; i++) {
+              statusEls[i].classList.toggle('on', i < alpha.length && alpha[i] > thresh);
+            }
+          }
+        }
+
+        /* Periodic QR detection */
+        qrTick = (qrTick + 1) & 31;
+        if (qrTick === 0) {
+          try {
+            const done = ccall('casioemu_core_qr_update');
+            if (done === 1) {
+              const data = ccall('casioemu_core_qr_data', 'string') || '';
+              if (data && data !== lastQr) {
+                lastQr = data;
+                $('btn-qr').style.display = 'inline-flex';
+                toast('检测到 ClassWiz 二维码，点击顶栏 QR 查看');
+              }
+            }
+          } catch (_) {}
+        }
+      }
+
+      function loop() {
+        if (emuRunning) renderFrame();
+        rafId = requestAnimationFrame(loop);
+      }
+
+      /* RAM auto-persistence */
+      function ramKey() { return 'casio_ram_' + activeModelId; }
+      function saveRamAuto() {
+        if (!coreReady || !Module) return;
+        try {
+          const sz = ccall('casioemu_core_user_ram_size');
+          if (!sz || sz <= 0) return;
+          const p = Module._malloc(sz);
+          const n = ccall('casioemu_core_save_user_ram', 'number', ['number', 'number'], [p, sz]);
+          if (n > 0) {
+            const u8 = Module.HEAPU8.slice(p, p + n);
+            let bin = '';
+            for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+            localStorage.setItem(ramKey(), btoa(bin));
+          }
+          Module._free(p);
+        } catch (_) {}
+      }
+      function restoreRamAuto() {
+        if (!coreReady || !Module) return;
+        try {
+          const raw = localStorage.getItem(ramKey());
+          if (!raw) return;
+          const bin = atob(raw);
+          const u8 = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+          const p = passBytes(u8);
+          ccall('casioemu_core_load_user_ram', 'number', ['number', 'number'], [p, u8.length]);
+          Module._free(p);
+        } catch (_) {}
+      }
+
+      /* Snapshots in IndexedDB */
+      const SNAP_DB = 'casio_991cw_snaps';
+      const SNAP_STORE = 'snaps';
+      let snapDbP = null;
+      function openSnapDb() {
+        if (snapDbP) return snapDbP;
+        snapDbP = new Promise((resolve) => {
+          try {
+            const req = indexedDB.open(SNAP_DB, 1);
+            req.onupgradeneeded = () => req.result.createObjectStore(SNAP_STORE, { keyPath: 'id' });
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+          } catch (_) { resolve(null); }
+        });
+        return snapDbP;
+      }
+      async function listSnaps() {
+        const db = await openSnapDb();
+        if (!db) return [];
+        return new Promise((resolve) => {
+          try {
+            const req = db.transaction(SNAP_STORE, 'readonly').objectStore(SNAP_STORE).getAll();
+            req.onsuccess = () => resolve((req.result || []).sort((a, b) => b.ts - a.ts));
+            req.onerror = () => resolve([]);
+          } catch (_) { resolve([]); }
+        });
+      }
+      async function putSnap(rec) {
+        const db = await openSnapDb();
+        if (!db) return false;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(SNAP_STORE, 'readwrite');
+            tx.objectStore(SNAP_STORE).put(rec);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => resolve(false);
+          } catch (_) { resolve(false); }
+        });
+      }
+      async function delSnap(id) {
+        const db = await openSnapDb();
+        if (!db) return;
+        await new Promise((resolve) => {
+          try {
+            const tx = db.transaction(SNAP_STORE, 'readwrite');
+            tx.objectStore(SNAP_STORE).delete(id);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+          } catch (_) { resolve(); }
+        });
+      }
+      async function renderSnapList() {
+        const box = $('snap-list');
+        const list = await listSnaps();
+        if (!list.length) {
+          box.innerHTML = '<div style="text-align:center;opacity:0.6;padding:18px 0;font-size:12px;">暂无快照存档</div>';
+          return;
+        }
+        box.innerHTML = '';
+        for (const s of list) {
+          const row = document.createElement('div');
+          row.className = 'snap-row';
+          const dt = new Date(s.ts).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+          row.innerHTML = `<div class="snap-meta"><div class="snap-name"></div><div class="snap-time">${dt} · ${(s.bytes.byteLength / 1024).toFixed(0)} KB</div></div>
+            <button type="button" class="action-btn primary" data-act="load">恢复</button>
+            <button type="button" class="action-btn" data-act="exp">导出</button>
+            <button type="button" class="action-btn danger" data-act="del">删</button>`;
+          row.querySelector('.snap-name').textContent = s.name;
+          row.querySelector('[data-act="load"]').onclick = () => {
+            if (!coreReady) return;
+            const u8 = new Uint8Array(s.bytes);
+            const p = passBytes(u8);
+            const rc = ccall('casioemu_core_load_snapshot', 'number', ['number', 'number'], [p, u8.length]);
+            Module._free(p);
+            if (rc === 0) {
+              renderFrame();
+              $('modal-snaps').classList.remove('open');
+              toast('已恢复快照「' + s.name + '」');
+            } else {
+              toast('快照恢复失败 rc=' + rc);
+            }
+          };
+          row.querySelector('[data-act="exp"]').onclick = () => {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([s.bytes], { type: 'application/octet-stream' }));
+            a.download = s.name.replace(/[^\w\u4e00-\u9fff.-]/g, '_') + '.snap';
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+          };
+          row.querySelector('[data-act="del"]').onclick = async () => { await delSnap(s.id); renderSnapList(); };
+          box.appendChild(row);
+        }
+      }
+
+      /* Apply display preferences */
+      function applyDisplayPrefs() {
+        const rgb = LCD_INK_COLORS[currentLcdTint] || LCD_INK_COLORS.classic;
+        if (coreReady && Module) {
+          ccall('casioemu_core_set_display_color', 'number', ['number', 'number', 'number'], rgb);
+          ccall('casioemu_core_set_screen_shadow', 'number', ['number', 'number'], [screenShadow ? 1 : 0, 0.85]);
+        }
+      }
+      function setTheme(name) {
+        document.documentElement.setAttribute('data-theme', name);
+        document.querySelectorAll('[data-set-theme]').forEach((b) => b.classList.toggle('active', b.dataset.setTheme === name));
+        try { localStorage.setItem('casio_theme', name); } catch (_) {}
+      }
+      function setLcdTint(name) {
+        currentLcdTint = name;
+        document.documentElement.setAttribute('data-lcd', name);
+        document.querySelectorAll('[data-set-lcd]').forEach((b) => b.classList.toggle('active', b.dataset.setLcd === name));
+        applyDisplayPrefs();
+        try { localStorage.setItem('casio_lcd', name); } catch (_) {}
+      }
+
+      /* Boot a model into CasioEmuCore WASM */
+      function bootModel(modelId, cfg, romBytes) {
+        if (!Module) return;
+        activeModelId = modelId;
+        activeCfg = cfg;
+        const rp = passBytes(romBytes);
+        ccall('casioemu_core_set_model_id', 'number', ['string'], [modelId]);
+        const rc = ccall(
+          'casioemu_core_init_real_rom',
+          'number',
+          ['number', 'number', 'number', 'number', 'number'],
+          [rp, romBytes.length, cfg.pd_value || 0, cfg.hardware_id || 5, cfg.legacy_ko ? 1 : 0]
+        );
+        Module._free(rp);
+        if (rc !== 0) throw new Error('WASM 核心初始化失败 (rc=' + rc + ')');
+
+        applyDisplayPrefs();
+        ccall('casioemu_core_set_battery_voltage', 'number', ['number'], [1.5]);
+        ccall('casioemu_core_set_solar_voltage', 'number', ['number'], [1.5]);
+        coreReady = true;
+
+        const rawVer = (() => { try { return ccall('casioemu_core_rom_version', 'string') || ''; } catch (_) { return ''; } })();
+        const cleanVer = /^[\x20-\x7e]{2,20}$/.test(rawVer.trim()) ? ('ROM ' + rawVer.trim()) : 'EY-027A · 中文版';
+        $('tb-model-name').textContent = cfg.model_name || modelId;
+        $('chassis-model').textContent = cfg.model_name || modelId;
+        $('tb-ver').textContent = cleanVer;
+        $('status-dot').className = 'tb-dot ok';
+        $('lcd-loading').classList.add('hide');
+
+        restoreRamAuto();
+        ccall('casioemu_core_start');
+        emuRunning = true;
+        updatePauseIcon();
+        renderFrame();
+
+        if (!rafId) rafId = requestAnimationFrame(loop);
+      }
+
+      function updatePauseIcon() {
+        $('ico-pause').innerHTML = emuRunning
+          ? '<path d="M8 5v14M16 5v14"/>'
+          : '<path d="M7 5l12 7-12 7z" fill="currentColor"/>';
+      }
+
+      /* Toolbar & Modal Bindings */
+      $('btn-pause').onclick = () => {
+        if (!coreReady) return;
+        if (emuRunning) { ccall('casioemu_core_stop'); emuRunning = false; saveRamAuto(); toast('已暂停'); }
+        else { ccall('casioemu_core_start'); emuRunning = true; toast('已继续'); }
+        updatePauseIcon();
+      };
+      $('btn-reset').onclick = () => {
+        if (!coreReady) return;
+        ccall('casioemu_core_reset');
+        lastQr = ''; $('btn-qr').style.display = 'none';
+        if (!emuRunning) { ccall('casioemu_core_start'); emuRunning = true; updatePauseIcon(); }
+        renderFrame();
+        toast('已复位');
+      };
+      $('btn-settings').onclick = () => $('modal-settings').classList.add('open');
+      $('btn-snaps').onclick = () => { renderSnapList(); $('modal-snaps').classList.add('open'); };
+      $('btn-qr').onclick = () => {
+        if (!lastQr) return;
+        $('qr-text').textContent = lastQr;
+        const a = $('qr-open');
+        if (/^https?:\/\//i.test(lastQr)) { a.href = lastQr; a.style.display = 'inline-flex'; }
+        else { a.style.display = 'none'; }
+        $('modal-qr').classList.add('open');
+      };
+      $('qr-copy').onclick = async () => {
+        try { await navigator.clipboard.writeText(lastQr); toast('已复制二维码内容'); } catch (_) { toast('复制失败'); }
+      };
+      document.querySelectorAll('[data-close]').forEach((b) => {
+        b.onclick = () => $(b.dataset.close).classList.remove('open');
+      });
+      document.querySelectorAll('.modal-backdrop').forEach((m) => {
+        m.addEventListener('click', (e) => { if (e.target === m) m.classList.remove('open'); });
+      });
+      document.querySelectorAll('[data-set-theme]').forEach((b) => { b.onclick = () => setTheme(b.dataset.setTheme); });
+      document.querySelectorAll('[data-set-lcd]').forEach((b) => { b.onclick = () => setLcdTint(b.dataset.setLcd); });
+      $('chk-grid').onchange = (e) => $('lcd-screen').classList.toggle('with-grid', e.target.checked);
+      $('chk-shadow').onchange = (e) => { screenShadow = e.target.checked; applyDisplayPrefs(); };
+
+      $('btn-snap-save').onclick = async () => {
+        if (!coreReady) return;
+        const rc = ccall('casioemu_core_save_snapshot');
+        if (rc !== 0) { toast('保存快照失败 rc=' + rc); return; }
+        const ptr = ccall('casioemu_core_snapshot_ptr');
+        const len = ccall('casioemu_core_snapshot_len');
+        if (!ptr || len <= 0) { toast('快照为空'); return; }
+        const bytes = Module.HEAPU8.slice(ptr, ptr + len).buffer;
+        const name = ($('inp-snap-name').value || '').trim() || ('快照 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }));
+        await putSnap({ id: 's_' + Date.now(), name, ts: Date.now(), bytes });
+        $('inp-snap-name').value = '';
+        await renderSnapList();
+        toast('已保存快照「' + name + '」');
+      };
+      $('inp-snap-import').onchange = async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f || !coreReady) return;
+        const u8 = new Uint8Array(await f.arrayBuffer());
+        const p = passBytes(u8);
+        const rc = ccall('casioemu_core_load_snapshot', 'number', ['number', 'number'], [p, u8.length]);
+        Module._free(p);
+        e.target.value = '';
+        if (rc === 0) { renderFrame(); $('modal-snaps').classList.remove('open'); toast('已导入快照'); }
+        else toast('快照格式无效 rc=' + rc);
+      };
+      $('btn-ram-clear').onclick = () => {
+        localStorage.removeItem(ramKey());
+        toast('已清除本地 RAM 记忆，复位生效');
+      };
+
+      /* Custom ROM import (ready for fx-991CN CW II dump!) */
+      $('inp-custom-rom').onchange = async (e) => {
+        const files = Array.from(e.target.files || []);
+        e.target.value = '';
+        if (!files.length || !Module) return;
+        const romF = files.find((f) => /rom.*\.bin$/i.test(f.name) || (files.length === 1 && /\.bin$/i.test(f.name)));
+        const cfgF = files.find((f) => /con_?fig\.bin$/i.test(f.name));
+        if (!romF) { toast('请选择包含 rom.bin 的文件'); return; }
+        try {
+          const romBytes = new Uint8Array(await romF.arrayBuffer());
+          let cfg = activeCfg ? { ...activeCfg } : { hardware_id: 5, pd_value: 0, legacy_ko: false, model_name: romF.name.replace(/\.bin$/i, '') };
+          if (cfgF) cfg = parseConfigBin(new Uint8Array(await cfgF.arrayBuffer()));
+          else cfg.model_name = romF.name.replace(/\.bin$/i, '');
+          bootModel('custom-' + Date.now(), cfg, romBytes);
+          $('modal-settings').classList.remove('open');
+          toast('已载入自定义 ROM：' + (cfg.model_name || romF.name));
+        } catch (err) {
+          toast('导入失败：' + (err.message || err), 3200);
+        }
+      };
+      $('btn-restore-builtin').onclick = async () => {
+        try {
+          const [rom, cfgU8] = await Promise.all([window.__casioEarly.romP, window.__casioEarly.cfgP]);
+          bootModel('fx-991cncw', parseConfigBin(cfgU8), rom);
+          $('modal-settings').classList.remove('open');
+          toast('已恢复内置 fx-991CN CW');
+        } catch (err) {
+          toast('恢复失败：' + (err.message || err));
+        }
+      };
+
+      /* Expose lightweight read-only inspection & testing hook */
+      window.casioDebug = {
+        getState: () => {
+          if (!coreReady || !Module) return { ready: false };
+          const nSt = ccall('casioemu_core_status_alpha_len');
+          const pSt = nSt ? ccall('casioemu_core_status_alpha_ptr') : 0;
+          const statusAlpha = (nSt && pSt) ? Array.from(Module.HEAPU8.subarray(pSt, pSt + nSt)) : [];
+          return {
+            ready: coreReady,
+            running: emuRunning,
+            model: activeModelId,
+            romVersion: (() => { try { return ccall('casioemu_core_rom_version', 'string') || ''; } catch (_) { return ''; } })(),
+            lcdW, lcdH,
+            cpuTime: ccall('casioemu_core_cpu_time'),
+            statusAlpha
+          };
+        },
+        tapKey: (kiko, holdMs = 80) => new Promise((resolve) => {
+          pressKey(kiko, true);
+          setTimeout(() => { pressKey(kiko, false); resolve(); }, holdMs);
+        })
+      };
+
+      /* Restore preferences & boot */
+      try {
+        const savedTheme = localStorage.getItem('casio_theme');
+        if (savedTheme) setTheme(savedTheme);
+        const savedLcd = localStorage.getItem('casio_lcd');
+        if (savedLcd) setLcdTint(savedLcd);
+      } catch (_) {}
+
+      async function boot() {
+        try {
+          if (typeof CasioEmuCoreModule !== 'function') {
+            throw new Error('CasioEmuCore.js 未加载');
+          }
+          const [mod, romBytes, cfgBytes] = await Promise.all([
+            CasioEmuCoreModule(),
+            window.__casioEarly.romP,
+            window.__casioEarly.cfgP
+          ]);
+          Module = mod;
+          const cfg = parseConfigBin(cfgBytes);
+          bootModel('fx-991cncw', cfg, romBytes);
+        } catch (err) {
+          console.error('[casio-991cw] boot failed:', err);
+          $('status-dot').className = 'tb-dot err';
+          $('tb-ver').textContent = '启动失败';
+          $('lcd-loading').textContent = '启动失败：' + (err.message || err);
+        }
+      }
+
+      if ('serviceWorker' in navigator && location.protocol === 'https:') {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>
