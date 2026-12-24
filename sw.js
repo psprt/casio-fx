@@ -1,4 +1,4 @@
-const CACHE = 'casio-991cw-v2';
+const CACHE = 'casio-991cw-v4';
 const APP_SHELL = [
   './',
   './index.html',

@@ -3,18 +3,32 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#141923" />
+  <meta name="theme-color" id="meta-theme-color" content="#262b33" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="991CN CW" />
-  <title>CASIO fx-991CN CW — WebAssembly 模拟器</title>
+  <meta name="apple-mobile-web-app-title" content="CASIO fx" />
+  <title>CASIO fx-991CN CW — 多型号科学计算器模拟器</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <script>
-    /* Early parallel preloader: stream-decompress ROM & cache config before WASM boot */
+    /* Early parallel preloader: stream-decompress the saved/default ROM before WASM boot */
     (function () {
-      var CACHE = 'casio-991cw-v1';
+      var CACHE = 'casio-991cw-v4';
+      var ROM_HINTS = {
+        'fx-991cncw':   { url: './roms/fx-991cncw/rom.bin.gz',   bytes: 1048576 },
+        'fx-991cw':     { url: './roms/fx-991cw/rom.bin.gz',     bytes: 524288  },
+        'fx-991cnx':    { url: './roms/fx-991cnx/rom.bin.gz',    bytes: 262144  },
+        'fx-991lax':    { url: './roms/fx-991lax/rom.bin.gz',    bytes: 262144  },
+        'fx-580vnx':    { url: './roms/fx-580vnx/rom.bin.gz',    bytes: 262144  },
+        'fx-570vnplus': { url: './roms/fx-570vnplus/rom.bin.gz', bytes: 196608  }
+      };
+      var savedId = 'fx-991cncw';
+      try {
+        var s = localStorage.getItem('casio_model');
+        if (s && ROM_HINTS[s]) savedId = s;
+      } catch (_) {}
+      var info = ROM_HINTS[savedId];
       var cacheP = ('caches' in window) ? caches.open(CACHE).catch(function () { return null; }) : Promise.resolve(null);
 
       function fetchCached(cache, url) {
@@ -32,7 +46,7 @@
         if (typeof DecompressionStream !== 'function' || !res.body) {
           return new Uint8Array(await res.arrayBuffer());
         }
-        var buf = new Uint8Array(Math.max(1024, hintBytes || 1048576));
+        var buf = new Uint8Array(Math.max(1024, hintBytes || 262144));
         var offset = 0;
         var reader = res.body.pipeThrough(new DecompressionStream('gzip')).getReader();
         while (true) {
@@ -50,22 +64,17 @@
         return buf.subarray(0, offset);
       }
 
+      window.__casioUtil = { CACHE: CACHE, cacheP: cacheP, fetchCached: fetchCached, streamGzip: streamGzip };
       var early = {
+        modelId: savedId,
         romP: cacheP.then(function (c) {
-          return fetchCached(c, './roms/fx-991cncw/rom.bin.gz').then(function (r) {
-            if (!r.ok) throw new Error('HTTP ' + r.status + ' loading rom.bin.gz');
-            return streamGzip(r, 1048576);
-          });
-        }),
-        cfgP: cacheP.then(function (c) {
-          return fetchCached(c, './roms/fx-991cncw/con_fig.bin').then(function (r) {
-            if (!r.ok) throw new Error('HTTP ' + r.status + ' loading con_fig.bin');
-            return r.arrayBuffer().then(function (b) { return new Uint8Array(b); });
+          return fetchCached(c, info.url).then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status + ' loading ' + info.url);
+            return streamGzip(r, info.bytes);
           });
         })
       };
       early.romP.catch(function () {});
-      early.cfgP.catch(function () {});
       window.__casioEarly = early;
     })();
   </script>
@@ -84,6 +93,10 @@
       --brand-fg: #e2e8f0;
       --brand-sub: #a0abb8;
       --legend-shift: #7dd3fc;
+      --legend-gold: #fbbf24;
+      --legend-alpha: #fb7185;
+      --legend-base: #60a5fa;
+      --legend-base-es: #2dd4bf;
       --legend-lbl: #cbd5e1;
       --key-ctrl-top: #323741;
       --key-ctrl-bot: #22262e;
@@ -97,6 +110,10 @@
       --key-shift-top: #3b6fd8;
       --key-shift-bot: #1e4294;
       --key-shift-fg: #eff6ff;
+      --key-del-blue-top: #3b82f6;
+      --key-del-blue-bot: #1d4ed8;
+      --key-del-orange-top: #f97316;
+      --key-del-orange-bot: #c2410c;
       --key-exe-top: #4b5563;
       --key-exe-bot: #343b45;
       --key-exe-fg: #ffffff;
@@ -104,17 +121,16 @@
       --key-ac-bot: #2b303a;
       --key-edge: rgba(255, 255, 255, 0.09);
       --key-shadow: rgba(0, 0, 0, 0.72);
-      --dpad-well: rgba(0, 0, 0, 0.36);
-      --bar-bg: rgba(20, 25, 35, 0.78);
-      --bar-border: rgba(255, 255, 255, 0.09);
-      --bar-fg: #e2e8f0;
-      --bar-muted: #8b95a5;
+      --dpad-well: rgba(0, 0, 0, 0.38);
       --accent: #38bdf8;
       --accent-soft: rgba(56, 189, 248, 0.16);
+      --hc-bg: rgba(0, 0, 0, 0.26);
+      --hc-border: rgba(255, 255, 255, 0.09);
+      --hc-fg: #dbe4f0;
+      --hc-hover: rgba(255, 255, 255, 0.12);
       --lcd-bg: #d4dfd3;
       --lcd-bg-2: #c6d3c4;
       --lcd-ink: #1e345a;
-      --lcd-ink-rgb: 30, 52, 90;
     }
 
     html[data-theme="ivory"] {
@@ -130,6 +146,10 @@
       --brand-fg: #1e293b;
       --brand-sub: #475569;
       --legend-shift: #0369a1;
+      --legend-gold: #b45309;
+      --legend-alpha: #be123c;
+      --legend-base: #1d4ed8;
+      --legend-base-es: #0f766e;
       --legend-lbl: #334155;
       --key-ctrl-top: #e2e7ee;
       --key-ctrl-bot: #cbd3de;
@@ -150,13 +170,13 @@
       --key-ac-bot: #cbd5e1;
       --key-edge: rgba(255, 255, 255, 0.85);
       --key-shadow: rgba(15, 23, 42, 0.25);
-      --dpad-well: rgba(15, 23, 42, 0.08);
-      --bar-bg: rgba(255, 255, 255, 0.82);
-      --bar-border: rgba(15, 23, 42, 0.1);
-      --bar-fg: #0f172a;
-      --bar-muted: #475569;
+      --dpad-well: rgba(15, 23, 42, 0.1);
       --accent: #2563eb;
       --accent-soft: rgba(37, 99, 235, 0.12);
+      --hc-bg: rgba(15, 23, 42, 0.06);
+      --hc-border: rgba(15, 23, 42, 0.11);
+      --hc-fg: #334155;
+      --hc-hover: rgba(15, 23, 42, 0.1);
     }
 
     html[data-theme="glacier"] {
@@ -172,6 +192,10 @@
       --brand-fg: #e0f2fe;
       --brand-sub: #93c5fd;
       --legend-shift: #fde68a;
+      --legend-gold: #fde047;
+      --legend-alpha: #fda4af;
+      --legend-base: #7dd3fc;
+      --legend-base-es: #5eead4;
       --legend-lbl: #bfdbfe;
       --key-ctrl-top: #2d425c;
       --key-ctrl-bot: #1d2d40;
@@ -192,13 +216,13 @@
       --key-ac-bot: #22354a;
       --key-edge: rgba(186, 230, 253, 0.12);
       --key-shadow: rgba(0, 6, 16, 0.72);
-      --dpad-well: rgba(2, 8, 20, 0.42);
-      --bar-bg: rgba(14, 24, 38, 0.8);
-      --bar-border: rgba(147, 197, 253, 0.14);
-      --bar-fg: #e0f2fe;
-      --bar-muted: #93c5fd;
+      --dpad-well: rgba(2, 8, 20, 0.44);
       --accent: #38bdf8;
       --accent-soft: rgba(56, 189, 248, 0.18);
+      --hc-bg: rgba(0, 0, 0, 0.24);
+      --hc-border: rgba(255, 255, 255, 0.1);
+      --hc-fg: #e2e8f0;
+      --hc-hover: rgba(255, 255, 255, 0.12);
     }
 
     html[data-lcd="classic"] { --lcd-bg: #d5e0d4; --lcd-bg-2: #c6d3c4; --lcd-ink: #1e345a; }
@@ -210,16 +234,18 @@
     html, body {
       margin: 0;
       padding: 0;
-      height: 100%;
+      height: var(--app-vh, 100dvh);
       width: 100%;
       overflow: hidden;
+      overscroll-behavior: none;
       background:
         radial-gradient(ellipse 68% 55% at 50% 18%, var(--bg-glow), transparent 72%),
         var(--bg);
-      color: var(--bar-fg);
+      color: var(--brand-fg);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
       user-select: none;
       -webkit-user-select: none;
+      -webkit-touch-callout: none;
       touch-action: manipulation;
     }
 
@@ -227,53 +253,17 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: flex-start;
+      justify-content: center;
       height: var(--app-vh, 100dvh);
       width: 100%;
-      padding: max(8px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
-      gap: 10px;
+      padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
     }
-
-    /* Compact floating top toolbar */
-    .topbar {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: nowrap;
-      max-width: min(376px, 96vw);
-      width: 100%;
-      padding: 5px 8px;
-      border-radius: 14px;
-      background: var(--bar-bg);
-      border: 1px solid var(--bar-border);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      z-index: 20;
-    }
-    .tb-title {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      min-width: 0;
-      margin-right: auto;
-      padding: 0 4px;
-    }
-    .tb-dot {
-      width: 7px; height: 7px; border-radius: 50%;
-      background: #f59e0b; flex-shrink: 0;
-      box-shadow: 0 0 8px rgba(245, 158, 11, 0.55);
-      transition: background 0.25s, box-shadow 0.25s;
-    }
-    .tb-dot.ok { background: #10b981; box-shadow: 0 0 8px rgba(16, 185, 129, 0.6); }
-    .tb-dot.err { background: #ef4444; box-shadow: 0 0 8px rgba(239, 68, 68, 0.6); }
-    .tb-name { font-size: 12.5px; font-weight: 700; letter-spacing: 0.01em; white-space: nowrap; }
-    .tb-ver { font-size: 10.5px; color: var(--bar-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     .tb-btn {
       appearance: none;
       border: 1px solid transparent;
       background: transparent;
-      color: var(--bar-fg);
+      color: inherit;
       height: 28px;
       padding: 0 8px;
       border-radius: 8px;
@@ -281,15 +271,56 @@
       font-weight: 600;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      justify-content: center;
       cursor: pointer;
       white-space: nowrap;
       flex-shrink: 0;
-      transition: background 0.15s, border-color 0.15s, color 0.15s;
+      transition: background 0.15s;
     }
-    .tb-btn:hover { background: rgba(127, 149, 175, 0.14); border-color: var(--bar-border); }
-    .tb-btn.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(56, 189, 248, 0.35); }
-    .tb-btn.icon-only { padding: 0 6px; width: 28px; justify-content: center; }
+    .tb-btn:hover { background: rgba(127, 149, 175, 0.16); }
+    .tb-btn.icon-only { padding: 0 6px; width: 28px; }
+
+    /* Embedded chassis header status dot & controls */
+    .head-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px 5px;
+      border-radius: 999px;
+      background: var(--hc-bg);
+      border: 1px solid var(--hc-border);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+      flex-shrink: 0;
+    }
+    .tb-dot {
+      width: 6.5px; height: 6.5px; border-radius: 50%;
+      background: #f59e0b; flex-shrink: 0;
+      margin: 0 3px 0 2px;
+      box-shadow: 0 0 7px rgba(245, 158, 11, 0.6);
+      transition: background 0.25s, box-shadow 0.25s;
+    }
+    .tb-dot.ok { background: #10b981; box-shadow: 0 0 7px rgba(16, 185, 129, 0.68); }
+    .tb-dot.err { background: #ef4444; box-shadow: 0 0 7px rgba(239, 68, 68, 0.68); }
+    .hc-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--hc-fg);
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      opacity: 0.86;
+      transition: background 0.14s, opacity 0.14s, transform 0.08s;
+    }
+    .hc-btn:hover { background: var(--hc-hover); opacity: 1; }
+    .hc-btn:active { transform: scale(0.92); background: var(--hc-hover); opacity: 1; }
+    .hc-btn svg { width: 13px; height: 13px; display: block; pointer-events: none; }
 
     /* Stage */
     .stage {
@@ -303,11 +334,11 @@
       position: relative;
     }
 
-    /* Authentic fx-991CN CW Vector Chassis */
+    /* Vector Hardware Chassis */
     .calc-chassis {
-      width: min(376px, 96vw);
+      width: min(384px, 96vw);
       max-height: 100%;
-      padding: clamp(8px, 1.4dvh, 14px) 16px clamp(10px, 1.6dvh, 16px);
+      padding: clamp(10px, 1.5dvh, 14px) 15px clamp(12px, 1.7dvh, 16px);
       border-radius: 26px 26px 32px 32px;
       background: linear-gradient(180deg, var(--chassis-top) 0%, var(--chassis-mid) 52%, var(--chassis-bot) 100%);
       border: 1px solid var(--chassis-edge);
@@ -318,28 +349,64 @@
       container-type: inline-size;
     }
 
-    /* Header: CASIO branding + solar panel */
+    /* Header: clickable CASIO branding (opens model switcher) + embedded controls + solar panel */
     .calc-head {
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding: 1px 4px 8px;
+      gap: 6px;
+      padding: 0 2px clamp(6px, 0.95dvh, 9px);
       flex-shrink: 0;
     }
-    .brand-col { display: flex; flex-direction: column; gap: 1px; line-height: 1.15; }
+    .brand-col {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 1px;
+      line-height: 1.1;
+      flex-shrink: 0;
+      background: none;
+      border: none;
+      padding: 2px 5px 2px 2px;
+      margin: -2px 0 -2px -2px;
+      border-radius: 8px;
+      cursor: pointer;
+      color: inherit;
+      text-align: left;
+      transition: background 0.15s;
+    }
+    .brand-col:hover { background: var(--hc-hover); }
+    .brand-col:active { transform: scale(0.98); }
     .brand-logo {
-      font-size: clamp(14px, 4.4cqw, 17px);
+      font-size: clamp(13px, 4.1cqw, 16px);
       font-weight: 800;
-      letter-spacing: 0.12em;
+      letter-spacing: 0.1em;
       color: var(--brand-fg);
       font-family: "Arial Black", "Helvetica Neue", system-ui, sans-serif;
     }
-    .brand-model { font-size: clamp(10px, 2.95cqw, 11.5px); font-weight: 600; color: var(--brand-fg); margin-top: 2px; }
-    .brand-sub { font-size: clamp(8.5px, 2.5cqw, 9.8px); color: var(--brand-sub); }
+    .brand-model-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      margin-top: 1px;
+    }
+    .brand-model {
+      font-size: clamp(9.2px, 2.55cqw, 10.8px);
+      font-weight: 650;
+      color: var(--brand-fg);
+      white-space: nowrap;
+    }
+    .brand-chev {
+      width: 10px;
+      height: 10px;
+      opacity: 0.65;
+      color: var(--brand-sub);
+      flex-shrink: 0;
+    }
+    .brand-sub { font-size: clamp(7.8px, 2.15cqw, 9px); color: var(--brand-sub); white-space: nowrap; }
     .solar-panel {
-      width: 44%;
-      height: clamp(28px, 8.6cqw, 35px);
+      width: clamp(68px, 23cqw, 92px);
+      height: clamp(26px, 7.6cqw, 32px);
       border-radius: 5px;
       background:
         repeating-linear-gradient(90deg, transparent 0, transparent 24.4%, rgba(255, 210, 180, 0.09) 24.4%, rgba(255, 210, 180, 0.09) 25%),
@@ -353,18 +420,18 @@
     .lcd-bezel {
       background: var(--bezel);
       border-radius: 13px;
-      padding: 8px 9px 7px;
+      padding: 7px 9px 6px;
       border: 1px solid var(--bezel-rim);
       box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.08);
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 3px;
       flex-shrink: 0;
     }
     .lcd-screen {
       background: linear-gradient(180deg, var(--lcd-bg) 0%, var(--lcd-bg-2) 100%);
       border-radius: 6px;
-      padding: 5px 6px 4px;
+      padding: 4px 6px 4px;
       box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.22);
       display: flex;
       flex-direction: column;
@@ -387,7 +454,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      height: 14px;
+      height: 13px;
       padding: 0 2px;
       gap: 1px;
       color: var(--lcd-ink);
@@ -395,7 +462,7 @@
       font-weight: 700;
     }
     .st-ind {
-      font-size: clamp(6.8px, 2.05cqw, 8px);
+      font-size: clamp(6.4px, 1.95cqw, 7.6px);
       line-height: 1;
       opacity: 0.08;
       transition: opacity 0.06s linear;
@@ -403,14 +470,14 @@
       align-items: center;
       justify-content: center;
       white-space: nowrap;
-      padding: 0.5px 1.2px;
+      padding: 0.5px 1px;
     }
     html[data-lcd="night"] .st-ind { opacity: 0.1; }
     .st-ind.box {
       border: 1px solid currentColor;
       border-radius: 1.5px;
-      padding: 0.5px 1.6px;
-      font-size: clamp(6.2px, 1.85cqw, 7.2px);
+      padding: 0.5px 1.4px;
+      font-size: clamp(5.9px, 1.75cqw, 6.9px);
     }
     .st-ind.on { opacity: 0.92; }
 
@@ -424,12 +491,18 @@
     }
     .lcd-classwiz {
       text-align: right;
-      font-size: clamp(8.5px, 2.4cqw, 10px);
+      font-size: clamp(8px, 2.25cqw, 9.5px);
       font-weight: 500;
-      letter-spacing: 0.22em;
+      letter-spacing: 0.2em;
       color: rgba(255, 255, 255, 0.76);
       padding-right: 4px;
       font-family: "Avenir Next", "Century Gothic", system-ui, sans-serif;
+    }
+    .calc-chassis[data-layout="esplus"] .lcd-classwiz {
+      font-style: italic;
+      letter-spacing: 0.08em;
+      color: #5eead4;
+      font-weight: 700;
     }
 
     /* Loading overlay inside LCD */
@@ -442,11 +515,11 @@
       font-size: 11px;
       font-weight: 600;
       color: var(--lcd-ink);
-      background: rgba(213, 224, 212, 0.85);
-      transition: opacity 0.25s;
+      background: rgba(213, 224, 212, 0.88);
+      transition: opacity 0.22s;
       z-index: 2;
     }
-    html[data-lcd="night"] .lcd-loading { background: rgba(19, 28, 40, 0.88); }
+    html[data-lcd="night"] .lcd-loading { background: rgba(19, 28, 40, 0.9); }
     .lcd-loading.hide { opacity: 0; pointer-events: none; }
 
     /* Keypad Grid */
@@ -454,31 +527,48 @@
       flex: 0 1 auto;
       display: flex;
       flex-direction: column;
-      padding-top: clamp(5px, 0.9dvh, 10px);
-      gap: clamp(3px, 0.65dvh, 8px);
+      padding-top: clamp(5px, 0.85dvh, 9px);
+      gap: clamp(3px, 0.6dvh, 7px);
+    }
+    .calc-chassis[data-layout="cw1"] .keypad,
+    .calc-chassis[data-layout="esplus"] .keypad {
+      padding-top: clamp(4px, 0.7dvh, 8px);
+      gap: clamp(2px, 0.48dvh, 6px);
     }
 
     .kp-row-top {
       display: grid;
       grid-template-columns: repeat(6, 1fr);
       grid-template-rows: auto auto auto;
-      gap: clamp(3px, 0.55dvh, 6px) 6px;
+      gap: clamp(3px, 0.52dvh, 6px) 6px;
+      align-items: end;
+      flex: none;
+    }
+    .kp-row-top-classic {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      grid-template-rows: auto auto;
+      gap: clamp(2px, 0.45dvh, 5px) 5px;
       align-items: end;
       flex: none;
     }
     .kp-row-sci {
       display: grid;
       grid-template-columns: repeat(6, 1fr);
-      gap: 0 6px;
+      gap: 0 5px;
       flex: none;
       align-items: end;
     }
     .kp-row-num {
       display: grid;
       grid-template-columns: repeat(5, 1fr);
-      gap: clamp(3px, 0.55dvh, 6px) 8px;
+      gap: clamp(3px, 0.52dvh, 6px) 8px;
       flex: none;
       align-items: end;
+    }
+    .calc-chassis[data-layout="cw1"] .kp-row-num,
+    .calc-chassis[data-layout="esplus"] .kp-row-num {
+      gap: clamp(2px, 0.42dvh, 5px) 7px;
     }
 
     .key-wrap {
@@ -528,22 +618,71 @@
     .rocker-half + .rocker-half { border-top: 1px solid rgba(0, 0, 0, 0.25); }
     .rocker-half:active, .rocker-half.is-pressed { background: rgba(0, 0, 0, 0.22); }
 
+    /* Classic 4-way D-pad (ClassWiz I / ES PLUS) */
+    .dpad-cluster {
+      grid-column: 3 / 5;
+      grid-row: 1 / 3;
+      align-self: center;
+      justify-self: center;
+      width: 92%;
+      height: clamp(56px, 9.2dvh, 76px);
+      border-radius: 50% / 44%;
+      background: var(--dpad-well);
+      border: 1px solid var(--key-edge);
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.08);
+      display: grid;
+      grid-template-columns: 1fr 0.72fr 1fr;
+      grid-template-rows: 1fr 0.65fr 1fr;
+      padding: 4px;
+      gap: 2px;
+      align-items: center;
+      justify-items: center;
+      position: relative;
+    }
+    .dpad-cluster .dpad-btn {
+      width: 100%;
+      height: 100%;
+      border: none;
+      border-radius: 8px;
+      background: linear-gradient(180deg, var(--key-ctrl-top), var(--key-ctrl-bot));
+      color: var(--key-ctrl-fg);
+      box-shadow: 0 2px 0 var(--key-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+    .dpad-cluster .dpad-btn svg { width: 13px; height: 13px; display: block; pointer-events: none; }
+    .dpad-cluster .dpad-btn:active, .dpad-cluster .dpad-btn.is-pressed { transform: translateY(1px); filter: brightness(0.92); box-shadow: 0 1px 0 var(--key-shadow); }
+    .dpad-cluster .dpad-up { grid-column: 2; grid-row: 1; border-radius: 10px 10px 4px 4px; width: 120%; }
+    .dpad-cluster .dpad-dn { grid-column: 2; grid-row: 3; border-radius: 4px 4px 10px 10px; width: 120%; }
+    .dpad-cluster .dpad-lt { grid-column: 1; grid-row: 2; border-radius: 10px 4px 4px 10px; height: 135%; }
+    .dpad-cluster .dpad-rt { grid-column: 3; grid-row: 2; border-radius: 4px 10px 10px 4px; height: 135%; }
+    .dpad-cluster .dpad-center {
+      grid-column: 2; grid-row: 2;
+      font-size: 6.5px; font-weight: 800; letter-spacing: 0.04em;
+      color: var(--brand-sub); opacity: 0.72; pointer-events: none;
+    }
+
+    /* Key Legends */
     .key-legend {
       position: relative;
       width: 100%;
-      height: clamp(11px, 1.65dvh, 14px);
+      height: clamp(12px, 1.8dvh, 15.5px);
       flex-shrink: 0;
       margin-bottom: 2px;
       display: flex;
-      align-items: flex-end;
+      align-items: center;
       justify-content: center;
-      font-size: clamp(8px, 2.45cqw, 9.8px);
+      gap: 3px;
+      font-size: clamp(7.8px, 2.3cqw, 9.6px);
       line-height: 1;
-      font-weight: 600;
+      font-weight: 650;
       color: var(--legend-lbl);
       white-space: nowrap;
       pointer-events: none;
-      letter-spacing: -0.01em;
+      letter-spacing: -0.015em;
     }
     .key-legend.shift-leg {
       color: var(--legend-shift);
@@ -554,12 +693,41 @@
       color: var(--legend-shift);
       justify-content: center;
     }
-    .key-legend .leg-sub {
-      color: var(--legend-shift);
-      font-size: 0.94em;
+    .key-legend.has-svg { height: clamp(13.5px, 2.1dvh, 17px); }
+    .key-legend svg.leg-svg {
+      height: 100%;
+      width: auto;
+      max-width: 92%;
+      display: block;
+      flex-shrink: 0;
     }
-    .key-wrap.has-tall-leg .key-legend { height: clamp(12px, 1.9dvh, 15.5px); }
+    .leg-dual {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3.5px;
+      width: 100%;
+      height: 100%;
+      padding: 0 1px;
+    }
+    .leg-dual.spread { justify-content: space-between; }
+    .leg-s { color: var(--legend-gold); display: inline-flex; align-items: center; height: 100%; }
+    .leg-a { color: var(--legend-alpha); display: inline-flex; align-items: center; height: 100%; }
+    .leg-b { color: var(--legend-base); display: inline-flex; align-items: center; height: 100%; }
+    .calc-chassis[data-layout="esplus"] .leg-b { color: var(--legend-base-es); }
+    .leg-s svg.leg-svg, .leg-a svg.leg-svg { height: 100%; width: auto; max-height: 15px; display: block; }
+    .calc-chassis[data-layout="cw1"] .key-legend,
+    .calc-chassis[data-layout="esplus"] .key-legend {
+      height: clamp(10.5px, 1.55dvh, 13.5px);
+      margin-bottom: 1.5px;
+      font-size: clamp(6.8px, 1.95cqw, 8.2px);
+    }
+    .calc-chassis[data-layout="cw1"] .key-legend.has-svg,
+    .calc-chassis[data-layout="esplus"] .key-legend.has-svg {
+      height: clamp(12.5px, 1.9dvh, 15.5px);
+    }
 
+    /* Key Buttons */
     .ckey {
       width: 100%;
       height: clamp(22px, 3.6dvh, 33px);
@@ -573,22 +741,17 @@
       justify-content: center;
       padding: 0;
       font-family: inherit;
-      font-size: clamp(11px, 3.3cqw, 13px);
+      font-size: clamp(10.8px, 3.2cqw, 12.6px);
       font-weight: 600;
       cursor: pointer;
       position: relative;
       flex-shrink: 0;
       transition: transform 0.05s ease, box-shadow 0.05s ease, filter 0.08s ease;
     }
-    .ckey.is-ctrl { border-radius: 999px; width: 92%; height: clamp(22px, 3.6dvh, 33px); }
-    .ckey.is-dpad {
-      border-radius: 11px;
-      width: 96%;
-      height: clamp(22px, 3.6dvh, 33px);
-      background: linear-gradient(180deg, var(--key-ctrl-top) 0%, var(--key-ctrl-bot) 100%);
-    }
-    .ckey.is-dpad.ok { border-radius: 11px; font-size: clamp(9.5px, 2.9cqw, 11.5px); font-weight: 800; letter-spacing: 0.04em; }
-    .ckey.is-power { width: 78%; height: clamp(20px, 3.3dvh, 30px); }
+    .ckey.is-ctrl { border-radius: 999px; width: 92%; height: clamp(22px, 3.55dvh, 32px); }
+    .ckey.is-dpad { border-radius: 11px; width: 96%; height: clamp(22px, 3.55dvh, 32px); }
+    .ckey.is-dpad.ok { font-size: clamp(9.5px, 2.9cqw, 11.5px); font-weight: 800; letter-spacing: 0.04em; }
+    .ckey.is-power { width: 78%; height: clamp(20px, 3.25dvh, 29px); }
     .ckey.is-shift {
       background: linear-gradient(180deg, var(--key-shift-top) 0%, var(--key-shift-bot) 100%);
       color: var(--key-shift-fg);
@@ -599,65 +762,111 @@
       background: linear-gradient(180deg, var(--key-sci-top) 0%, var(--key-sci-bot) 100%);
       color: var(--key-sci-fg);
       border-radius: 999px;
-      height: clamp(20px, 3.25dvh, 29px);
-      font-size: clamp(9.8px, 3cqw, 11.5px);
+      height: clamp(20px, 3.2dvh, 29px);
+      font-size: clamp(9.6px, 2.9cqw, 11.4px);
       font-weight: 600;
     }
     .ckey.is-num {
       background: linear-gradient(180deg, var(--key-num-top) 0%, var(--key-num-bot) 100%);
       color: var(--key-num-fg);
       border-radius: 999px;
-      height: clamp(24px, 3.9dvh, 34px);
-      font-size: clamp(14px, 4.5cqw, 17.5px);
+      height: clamp(24px, 3.85dvh, 34px);
+      font-size: clamp(14px, 4.4cqw, 17.5px);
       font-weight: 650;
     }
     .ckey.is-op {
       background: linear-gradient(180deg, var(--key-num-top) 0%, var(--key-num-bot) 100%);
       color: var(--key-num-fg);
       border-radius: 999px;
-      height: clamp(24px, 3.9dvh, 34px);
-      font-size: clamp(15px, 4.8cqw, 18.5px);
+      height: clamp(24px, 3.85dvh, 34px);
+      font-size: clamp(15px, 4.7cqw, 18.5px);
       font-weight: 500;
     }
     .ckey.is-ac {
       background: linear-gradient(180deg, var(--key-ac-top) 0%, var(--key-ac-bot) 100%);
       color: var(--key-num-fg);
       border-radius: 999px;
-      height: clamp(24px, 3.9dvh, 34px);
-      font-size: clamp(12px, 3.8cqw, 14.5px);
+      height: clamp(24px, 3.85dvh, 34px);
+      font-size: clamp(11.8px, 3.7cqw, 14.5px);
       font-weight: 700;
+    }
+    .ckey.is-accent-blue {
+      background: linear-gradient(180deg, var(--key-del-blue-top) 0%, var(--key-del-blue-bot) 100%);
+      color: #ffffff;
+      border-color: rgba(191, 219, 254, 0.35);
+      box-shadow: 0 3px 0 #1e3a8a, 0 4px 10px rgba(37, 99, 235, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    }
+    .ckey.is-accent-orange {
+      background: linear-gradient(180deg, var(--key-del-orange-top) 0%, var(--key-del-orange-bot) 100%);
+      color: #ffffff;
+      border-color: rgba(254, 215, 170, 0.4);
+      box-shadow: 0 3px 0 #7c2d12, 0 4px 10px rgba(234, 88, 12, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
     }
     .ckey.is-fmt {
       background: linear-gradient(180deg, var(--key-num-top) 0%, var(--key-num-bot) 100%);
       color: var(--key-num-fg);
       border-radius: 999px;
-      height: clamp(24px, 3.9dvh, 34px);
-      font-size: clamp(9px, 2.75cqw, 10.5px);
+      height: clamp(24px, 3.85dvh, 34px);
+      font-size: clamp(8.8px, 2.6cqw, 10.4px);
       font-weight: 700;
     }
     .ckey.is-exe {
       background: linear-gradient(180deg, var(--key-exe-top) 0%, var(--key-exe-bot) 100%);
       color: var(--key-exe-fg);
       border-radius: 999px;
-      height: clamp(24px, 3.9dvh, 34px);
-      font-size: clamp(12px, 3.7cqw, 14px);
+      height: clamp(24px, 3.85dvh, 34px);
+      font-size: clamp(12px, 3.6cqw, 14px);
       font-weight: 750;
       letter-spacing: 0.03em;
     }
+    .ckey.is-round-sm {
+      border-radius: 999px;
+      height: clamp(20px, 3dvh, 26px);
+      width: 90%;
+      font-size: clamp(8.5px, 2.4cqw, 10px);
+    }
+    /* Slightly tighter vertical rhythm for 50-key layouts */
+    .calc-chassis[data-layout="cw1"] .ckey.is-sci,
+    .calc-chassis[data-layout="esplus"] .ckey.is-sci {
+      border-radius: 8px;
+      height: clamp(19px, 2.8dvh, 25px);
+      font-size: clamp(8.8px, 2.55cqw, 10.6px);
+    }
+    .calc-chassis[data-layout="cw1"] .ckey.is-num,
+    .calc-chassis[data-layout="cw1"] .ckey.is-op,
+    .calc-chassis[data-layout="cw1"] .ckey.is-ac,
+    .calc-chassis[data-layout="cw1"] .ckey.is-fmt,
+    .calc-chassis[data-layout="cw1"] .ckey.is-exe,
+    .calc-chassis[data-layout="esplus"] .ckey.is-num,
+    .calc-chassis[data-layout="esplus"] .ckey.is-op,
+    .calc-chassis[data-layout="esplus"] .ckey.is-ac,
+    .calc-chassis[data-layout="esplus"] .ckey.is-fmt,
+    .calc-chassis[data-layout="esplus"] .ckey.is-exe {
+      border-radius: 9px;
+      height: clamp(22px, 3.4dvh, 30px);
+    }
+    .calc-chassis[data-layout="esplus"] .ckey.is-num,
+    .calc-chassis[data-layout="esplus"] .ckey.is-op,
+    .calc-chassis[data-layout="esplus"] .ckey.is-ac,
+    .calc-chassis[data-layout="esplus"] .ckey.is-fmt,
+    .calc-chassis[data-layout="esplus"] .ckey.is-exe {
+      border-radius: 999px;
+    }
+
     .ckey:hover { filter: brightness(1.07); }
     .ckey:active, .ckey.is-pressed {
       transform: translateY(2px);
       box-shadow: 0 1px 0 var(--key-shadow), 0 1px 3px rgba(0, 0, 0, 0.3), inset 0 1px 2px rgba(0, 0, 0, 0.28);
       filter: brightness(0.95);
     }
-    .ckey svg { display: block; width: 58%; height: 58%; max-width: 22px; max-height: 22px; pointer-events: none; }
-    .ckey.is-sci svg { width: 68%; height: 68%; max-width: 26px; max-height: 22px; }
-    .ckey .k-italic { font-family: "Times New Roman", "Cambria Math", Georgia, serif; font-style: italic; font-size: 1.15em; }
-    .ckey .k-math { font-family: "Cambria Math", "Times New Roman", Georgia, serif; font-size: 0.98em; }
-    .ckey .k-pow10 { font-size: 0.8em; font-weight: 600; letter-spacing: -0.03em; }
+    .ckey svg { display: block; width: 58%; height: 64%; max-width: 24px; max-height: 22px; pointer-events: none; }
+    .ckey.is-sci svg { width: 78%; height: 78%; max-width: 34px; max-height: 21px; }
+    .ckey.is-num svg.key-svg { width: 72%; height: 72%; max-width: 40px; max-height: 22px; }
+    .ckey.is-fmt svg { width: 22px; height: 11px; }
+    .ckey .k-italic { font-family: "Times New Roman", "Cambria Math", Georgia, serif; font-style: italic; font-size: 1.18em; }
     .ckey .k-fmt { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.05; gap: 1px; }
 
-    /* Modals & Popovers */
+    /* Modals */
     .modal-backdrop {
       position: fixed; inset: 0; z-index: 100;
       background: rgba(6, 10, 18, 0.62);
@@ -671,8 +880,8 @@
     .modal-backdrop.open { display: flex; }
     .modal-card {
       width: 100%;
-      max-width: 390px;
-      max-height: 82vh;
+      max-width: 396px;
+      max-height: 84vh;
       background: #171d27;
       color: #f1f5f9;
       border: 1px solid rgba(255, 255, 255, 0.12);
@@ -702,6 +911,50 @@
     }
     .seg-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
     .field-lbl { font-size: 11.5px; font-weight: 600; opacity: 0.72; margin-bottom: 4px; }
+
+    /* Model Switcher Cards */
+    .model-group-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      opacity: 0.62;
+      margin-top: 2px;
+    }
+    .model-grid { display: flex; flex-direction: column; gap: 6px; }
+    .model-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 11px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(148, 163, 184, 0.06);
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s;
+    }
+    .model-card:hover { background: rgba(148, 163, 184, 0.14); }
+    .model-card.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .model-card-name { font-size: 13px; font-weight: 700; line-height: 1.2; }
+    .model-card-sub { font-size: 11px; opacity: 0.7; margin-top: 2px; }
+    .model-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.16);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .model-card.active .model-badge { background: var(--accent); color: #fff; }
+
     .snap-row {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       padding: 8px 10px; border-radius: 10px;
@@ -751,60 +1004,120 @@
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-    @media (max-width: 480px) {
-      .app-shell { padding: max(4px, env(safe-area-inset-top)) 4px max(6px, env(safe-area-inset-bottom)); gap: 6px; }
-      .topbar { padding: 4px 6px; gap: 3px; border-radius: 12px; }
-      .tb-ver { display: none; }
-      .tb-btn span.hide-sm { display: none; }
-      .calc-chassis {
-        width: min(392px, 98vw);
-        border-radius: 22px 22px 28px 28px;
-        padding: 10px 12px 13px;
+    /* Edge-to-edge native fullscreen & iOS safe-area adaptation */
+    @media (max-width: 560px) {
+      html, body { background: var(--chassis-bot); }
+      .app-shell {
+        padding: 0;
+        gap: 0;
+        justify-content: stretch;
       }
-      .keypad { gap: clamp(4px, 0.85dvh, 7px); padding-top: 6px; }
-      .kp-row-top { gap: clamp(4px, 0.7dvh, 6px) 5px; }
+      .stage {
+        align-items: stretch;
+        overflow: hidden;
+      }
+      .calc-chassis {
+        width: 100%;
+        max-width: 100%;
+        height: 100%;
+        max-height: 100%;
+        border-radius: 0;
+        border: none;
+        box-shadow: none;
+        padding:
+          max(10px, env(safe-area-inset-top))
+          max(12px, env(safe-area-inset-right))
+          max(14px, calc(env(safe-area-inset-bottom) + 10px))
+          max(12px, env(safe-area-inset-left));
+      }
+      .keypad {
+        flex: 1;
+        min-height: 0;
+        justify-content: space-between;
+        padding-top: clamp(5px, 0.95dvh, 11px);
+        gap: clamp(2px, 0.6dvh, 9px);
+      }
+      .kp-row-top { gap: clamp(2px, 0.55dvh, 7px) 5px; }
+      .kp-row-top-classic { gap: clamp(2px, 0.48dvh, 6px) 5px; }
       .kp-row-sci { gap: 0 5px; }
-      .kp-row-num { gap: clamp(4px, 0.7dvh, 6px) 6px; }
+      .kp-row-num { gap: clamp(2px, 0.55dvh, 7px) 7px; }
+      .ckey.is-ctrl, .ckey.is-dpad { height: clamp(22px, 3.9dvh, 35px); }
+      .ckey.is-power { height: clamp(20px, 3.6dvh, 31px); }
+      .ckey.is-sci { height: clamp(21px, 3.5dvh, 30px); }
+      .ckey.is-num, .ckey.is-op, .ckey.is-ac, .ckey.is-fmt, .ckey.is-exe { height: clamp(24px, 4.25dvh, 37px); }
+      .calc-chassis[data-layout="cw1"] .ckey.is-sci,
+      .calc-chassis[data-layout="esplus"] .ckey.is-sci { height: clamp(19px, 3.1dvh, 27px); }
+      .calc-chassis[data-layout="cw1"] .ckey.is-num,
+      .calc-chassis[data-layout="cw1"] .ckey.is-op,
+      .calc-chassis[data-layout="cw1"] .ckey.is-ac,
+      .calc-chassis[data-layout="cw1"] .ckey.is-fmt,
+      .calc-chassis[data-layout="cw1"] .ckey.is-exe,
+      .calc-chassis[data-layout="esplus"] .ckey.is-num,
+      .calc-chassis[data-layout="esplus"] .ckey.is-op,
+      .calc-chassis[data-layout="esplus"] .ckey.is-ac,
+      .calc-chassis[data-layout="esplus"] .ckey.is-fmt,
+      .calc-chassis[data-layout="esplus"] .ckey.is-exe { height: clamp(22px, 3.7dvh, 32px); }
     }
     @media (max-height: 700px) {
-      .app-shell { gap: 4px; padding-top: 4px; padding-bottom: 4px; }
+      .calc-head { padding-bottom: 3px; }
+      .lcd-bezel { padding: 5px 7px 4px; gap: 2px; }
+      .lcd-screen { padding: 3px 5px 3px; }
+      .keypad { padding-top: 3px; gap: 2px; }
+      .kp-row-top, .kp-row-top-classic, .kp-row-num { gap: 2px 5px; }
+      .key-legend { height: 10.5px; margin-bottom: 1px; font-size: 7px; }
+      .key-legend.has-svg { height: 12px; }
+      .ckey.is-ctrl, .ckey.is-dpad { height: clamp(19px, 3.3dvh, 26px); }
+      .ckey.is-power { height: clamp(18px, 3dvh, 24px); }
+      .ckey.is-sci { height: clamp(18px, 2.9dvh, 24px); }
+      .ckey.is-num, .ckey.is-op, .ckey.is-ac, .ckey.is-fmt, .ckey.is-exe { height: clamp(21px, 3.5dvh, 28px); }
+      .dpad-cluster { height: clamp(46px, 7.6dvh, 58px); }
+      .calc-chassis[data-layout="cw1"] .ckey.is-round-sm,
+      .calc-chassis[data-layout="esplus"] .ckey.is-round-sm { height: clamp(17px, 2.7dvh, 22px); }
+      .calc-chassis[data-layout="cw1"] .ckey.is-sci,
+      .calc-chassis[data-layout="esplus"] .ckey.is-sci { height: clamp(17px, 2.65dvh, 22px); }
+      .calc-chassis[data-layout="cw1"] .ckey.is-num,
+      .calc-chassis[data-layout="cw1"] .ckey.is-op,
+      .calc-chassis[data-layout="cw1"] .ckey.is-ac,
+      .calc-chassis[data-layout="cw1"] .ckey.is-fmt,
+      .calc-chassis[data-layout="cw1"] .ckey.is-exe,
+      .calc-chassis[data-layout="esplus"] .ckey.is-num,
+      .calc-chassis[data-layout="esplus"] .ckey.is-op,
+      .calc-chassis[data-layout="esplus"] .ckey.is-ac,
+      .calc-chassis[data-layout="esplus"] .ckey.is-fmt,
+      .calc-chassis[data-layout="esplus"] .ckey.is-exe { height: clamp(19px, 3.1dvh, 25px); }
     }
   </style>
 </head>
 <body>
   <div class="app-shell">
-    <div class="topbar">
-      <div class="tb-title">
-        <span class="tb-dot" id="status-dot"></span>
-        <span class="tb-name" id="tb-model-name">fx-991CN CW</span>
-        <span class="tb-ver" id="tb-ver">WASM 载入中…</span>
-      </div>
-      <button type="button" class="tb-btn" id="btn-qr" style="display:none" title="查看二维码链接">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h3"/></svg>
-        <span class="hide-sm">QR</span>
-      </button>
-      <button type="button" class="tb-btn icon-only" id="btn-pause" title="暂停 / 继续">
-        <svg id="ico-pause" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8 5v14M16 5v14"/></svg>
-      </button>
-      <button type="button" class="tb-btn icon-only" id="btn-reset" title="复位">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-      </button>
-      <button type="button" class="tb-btn icon-only" id="btn-snaps" title="快照存档">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
-      </button>
-      <button type="button" class="tb-btn icon-only" id="btn-settings" title="外观与 ROM 设置">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      </button>
-    </div>
-
     <div class="stage">
-      <!-- Default Vector Hardware Chassis -->
-      <div class="calc-chassis" id="calc-chassis" role="application" aria-label="CASIO fx-991CN CW">
+      <div class="calc-chassis" id="calc-chassis" data-layout="cw2" role="application" aria-label="CASIO 科学计算器">
         <div class="calc-head">
-          <div class="brand-col">
-            <div class="brand-logo">CASIO</div>
-            <div class="brand-model" id="chassis-model">fx-991CN CW</div>
-            <div class="brand-sub">中文版</div>
+          <button type="button" class="brand-col" id="btn-models" title="点击切换计算器型号">
+            <span class="brand-logo">CASIO</span>
+            <span class="brand-model-row">
+              <span class="brand-model" id="chassis-model">fx-991CN CW</span>
+              <svg class="brand-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+            </span>
+            <span class="brand-sub" id="chassis-sub">中文版</span>
+          </button>
+          <div class="head-controls" id="head-controls" role="toolbar" aria-label="模拟器控制">
+            <span class="tb-dot" id="status-dot" title="载入中…"></span>
+            <button type="button" class="hc-btn" id="btn-qr" style="display:none" title="二维码">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h3"/></svg>
+            </button>
+            <button type="button" class="hc-btn" id="btn-pause" title="暂停 / 继续">
+              <svg id="ico-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8 5v14M16 5v14"/></svg>
+            </button>
+            <button type="button" class="hc-btn" id="btn-reset" title="重载">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
+            <button type="button" class="hc-btn" id="btn-snaps" title="存档">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+            </button>
+            <button type="button" class="hc-btn" id="btn-settings" title="设置">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
           </div>
           <div class="solar-panel" title="太阳能电池"></div>
         </div>
@@ -815,7 +1128,7 @@
             <div class="lcd-status" id="lcd-status"></div>
             <canvas id="lcd-canvas" width="192" height="63"></canvas>
           </div>
-          <div class="lcd-classwiz">CLASSWIZ</div>
+          <div class="lcd-classwiz" id="lcd-badge">CLASSWIZ</div>
         </div>
 
         <div class="keypad" id="keypad"></div>
@@ -823,14 +1136,32 @@
     </div>
   </div>
 
+  <!-- Model Switcher Modal -->
+  <div class="modal-backdrop" id="modal-models">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="切换计算器型号">
+      <div class="modal-head">
+        <span>选择内置型号（一键切换）</span>
+        <button type="button" class="tb-btn icon-only" data-close="modal-models">✕</button>
+      </div>
+      <div class="modal-body" id="model-list"></div>
+    </div>
+  </div>
+
   <!-- Settings & Custom ROM Modal -->
   <div class="modal-backdrop" id="modal-settings">
     <div class="modal-card" role="dialog" aria-modal="true" aria-label="设置">
       <div class="modal-head">
-        <span>外观与固件设置</span>
+        <span>外观与型号设置</span>
         <button type="button" class="tb-btn icon-only" data-close="modal-settings">✕</button>
       </div>
       <div class="modal-body">
+        <div>
+          <div class="field-lbl">当前型号</div>
+          <button type="button" class="action-btn primary" id="btn-open-models" style="width:100%;justify-content:space-between;">
+            <span id="settings-cur-model">fx-991CN CW · 中文版</span>
+            <span>切换 ▾</span>
+          </button>
+        </div>
         <div>
           <div class="field-lbl">机身配色</div>
           <div class="seg-row" id="theme-row">
@@ -919,28 +1250,210 @@
       'use strict';
 
       const $ = (id) => document.getElementById(id);
-      const STATUS_LABELS = [
-        { t: 'S', box: true, title: 'SHIFT' },
-        { t: '√□', box: false, title: 'MathI/O' },
-        { t: 'D', box: true, title: 'Deg' },
-        { t: 'R', box: true, title: 'Rad' },
-        { t: 'G', box: true, title: 'Gra' },
-        { t: 'FIX', box: false, title: 'FIX' },
-        { t: 'SCI', box: false, title: 'SCI' },
-        { t: 'f(x)', box: true, title: 'f(x)' },
-        { t: 'E', box: false, title: 'Eng' },
-        { t: 'i', box: false, title: 'Complex' },
-        { t: '∠', box: false, title: 'Angle' },
-        { t: '⇩', box: false, title: 'With down' },
-        { t: '✓', box: false, title: 'Verify' },
-        { t: 'g(x)', box: true, title: 'g(x)' },
-        { t: '◀', box: false, title: 'Left' },
-        { t: '▼', box: false, title: 'Down' },
-        { t: '▲', box: false, title: 'Up' },
-        { t: '▶', box: false, title: 'Right' },
-        { t: '⏸', box: false, title: 'Pause' },
-        { t: '☀', box: false, title: 'Solar' }
+
+      /* Verified genuine Casio ROM registry */
+      const MODELS = [
+        {
+          id: 'fx-991cncw',
+          name: 'fx-991CN CW',
+          sub: '中文版 · ClassWiz II',
+          gen: 'ClassWiz II（48 键）',
+          badge: 'CLASSWIZ',
+          tag: 'EY-027A · 中文',
+          layout: 'cw2_cn',
+          family: 'cw2',
+          hardwareId: 5,
+          initMode: 'real',
+          pdValue: 0,
+          legacyKo: false,
+          romUrl: './roms/fx-991cncw/rom.bin.gz',
+          romHintBytes: 1048576,
+          lcdW: 192,
+          lcdH: 63,
+          lcdCropW: 192,
+          lcdAlphaBase: 71,
+          lcdAlphaMax: 255,
+          statusThresh: 120
+        },
+        {
+          id: 'fx-991cw',
+          name: 'fx-991CW',
+          sub: '国际英文版 · ClassWiz II',
+          gen: 'ClassWiz II（48 键）',
+          badge: 'CLASSWIZ',
+          tag: 'EY-031A · EN',
+          layout: 'cw2_en',
+          family: 'cw2',
+          hardwareId: 5,
+          initMode: 'sim',
+          pdValue: 0,
+          legacyKo: false,
+          romUrl: './roms/fx-991cw/rom.bin.gz',
+          romHintBytes: 524288,
+          lcdW: 192,
+          lcdH: 63,
+          lcdCropW: 192,
+          lcdAlphaBase: 71,
+          lcdAlphaMax: 255,
+          statusThresh: 120
+        },
+        {
+          id: 'fx-991cnx',
+          name: 'fx-991CN X',
+          sub: '中文版 VerF · ClassWiz I',
+          gen: 'ClassWiz I（50 键）',
+          badge: 'CLASSWIZ',
+          tag: 'CY-239F · 中文',
+          layout: 'cw1_cn',
+          family: 'cw1',
+          hardwareId: 4,
+          initMode: 'real',
+          pdValue: 0,
+          legacyKo: false,
+          romUrl: './roms/fx-991cnx/rom.bin.gz',
+          romHintBytes: 262144,
+          lcdW: 192,
+          lcdH: 63,
+          lcdCropW: 192,
+          lcdAlphaBase: 81,
+          lcdAlphaMax: 255,
+          statusThresh: 150
+        },
+        {
+          id: 'fx-580vnx',
+          name: 'fx-580VN X',
+          sub: '国际英文/越南版 · ClassWiz I',
+          gen: 'ClassWiz I（50 键）',
+          badge: 'CLASSWIZ',
+          tag: 'CY-298A · EN',
+          layout: 'cw1_en',
+          family: 'cw1',
+          hardwareId: 4,
+          initMode: 'real',
+          pdValue: 0,
+          legacyKo: false,
+          romUrl: './roms/fx-580vnx/rom.bin.gz',
+          romHintBytes: 262144,
+          lcdW: 192,
+          lcdH: 63,
+          lcdCropW: 192,
+          lcdAlphaBase: 81,
+          lcdAlphaMax: 255,
+          statusThresh: 150
+        },
+        {
+          id: 'fx-991lax',
+          name: 'fx-991LA X',
+          sub: '国际西语版 · ClassWiz I',
+          gen: 'ClassWiz I（50 键）',
+          badge: 'CLASSWIZ',
+          tag: 'CY-273F · ES',
+          layout: 'cw1_en',
+          family: 'cw1',
+          hardwareId: 4,
+          initMode: 'sim',
+          pdValue: 0,
+          legacyKo: false,
+          romUrl: './roms/fx-991lax/rom.bin.gz',
+          romHintBytes: 262144,
+          lcdW: 192,
+          lcdH: 63,
+          lcdCropW: 192,
+          lcdAlphaBase: 81,
+          lcdAlphaMax: 255,
+          statusThresh: 150
+        },
+        {
+          id: 'fx-570vnplus',
+          name: 'fx-570VN PLUS',
+          sub: 'ES PLUS 系列 · 同 991ES PLUS',
+          gen: 'ES PLUS（50 键 · 经典）',
+          badge: 'NATURAL-V.P.A.M.',
+          tag: 'LY710XA · EN',
+          layout: 'esplus',
+          family: 'esplus',
+          hardwareId: 3,
+          initMode: 'sim',
+          pdValue: 0,
+          legacyKo: false,
+          romUrl: './roms/fx-570vnplus/rom.bin.gz',
+          romHintBytes: 196608,
+          lcdW: 96,
+          lcdH: 31,
+          lcdCropW: 96,
+          lcdAlphaBase: 30,
+          lcdAlphaMax: 212,
+          statusThresh: 100
+        }
       ];
+      const MODEL_MAP = new Map(MODELS.map((m) => [m.id, m]));
+
+      const STATUS_BARS = {
+        cw2: [
+          { t: 'S', box: true, title: 'SHIFT' },
+          { t: '√□', box: false, title: 'MathI/O' },
+          { t: 'D', box: true, title: 'Deg' },
+          { t: 'R', box: true, title: 'Rad' },
+          { t: 'G', box: true, title: 'Gra' },
+          { t: 'FIX', box: false, title: 'FIX' },
+          { t: 'SCI', box: false, title: 'SCI' },
+          { t: 'f(x)', box: true, title: 'f(x)' },
+          { t: 'E', box: false, title: 'Eng' },
+          { t: 'i', box: false, title: 'Complex' },
+          { t: '∠', box: false, title: 'Angle' },
+          { t: '⇩', box: false, title: 'With down' },
+          { t: '✓', box: false, title: 'Verify' },
+          { t: 'g(x)', box: true, title: 'g(x)' },
+          { t: '◀', box: false, title: 'Left' },
+          { t: '▼', box: false, title: 'Down' },
+          { t: '▲', box: false, title: 'Up' },
+          { t: '▶', box: false, title: 'Right' },
+          { t: '⏸', box: false, title: 'Pause' },
+          { t: '☀', box: false, title: 'Solar' }
+        ],
+        cw1: [
+          { t: 'S', box: true, title: 'SHIFT' },
+          { t: 'A', box: true, title: 'ALPHA' },
+          { t: 'M', box: true, title: 'Memory' },
+          { t: 'STO', box: false, title: 'Store' },
+          { t: '√□', box: false, title: 'MathI/O' },
+          { t: 'D', box: true, title: 'Deg' },
+          { t: 'R', box: true, title: 'Rad' },
+          { t: 'G', box: true, title: 'Gra' },
+          { t: 'FIX', box: false, title: 'FIX' },
+          { t: 'SCI', box: false, title: 'SCI' },
+          { t: 'E', box: false, title: 'Eng' },
+          { t: 'i', box: false, title: 'Complex' },
+          { t: '∠', box: false, title: 'Angle' },
+          { t: '⇩', box: false, title: 'With down' },
+          { t: '◀', box: false, title: 'Left' },
+          { t: '▼', box: false, title: 'Down' },
+          { t: '▲', box: false, title: 'Up' },
+          { t: '▶', box: false, title: 'Right' },
+          { t: '⏸', box: false, title: 'Pause' },
+          { t: '☀', box: false, title: 'Solar' }
+        ],
+        esplus: [
+          { t: 'S', box: true, title: 'SHIFT' },
+          { t: 'A', box: true, title: 'ALPHA' },
+          { t: 'M', box: false, title: 'Memory' },
+          { t: 'STO', box: false, title: 'STO' },
+          { t: 'RCL', box: false, title: 'RCL' },
+          { t: 'STAT', box: false, title: 'STAT' },
+          { t: 'CMPLX', box: false, title: 'CMPLX' },
+          { t: 'MAT', box: false, title: 'MAT' },
+          { t: 'VCT', box: false, title: 'VCT' },
+          { t: 'D', box: true, title: 'Deg' },
+          { t: 'R', box: true, title: 'Rad' },
+          { t: 'G', box: true, title: 'Gra' },
+          { t: 'FIX', box: false, title: 'FIX' },
+          { t: 'SCI', box: false, title: 'SCI' },
+          { t: 'Math', box: false, title: 'Math' },
+          { t: '▼', box: false, title: 'Down' },
+          { t: '▲', box: false, title: 'Up' },
+          { t: 'Disp', box: false, title: 'Disp' }
+        ]
+      };
 
       const LCD_INK_COLORS = {
         classic: [30, 52, 90],
@@ -949,6 +1462,7 @@
         night:   [165, 232, 255]
       };
 
+      /* Crisp Vector Control Icons & Primary Key Math Symbols */
       const ICO = {
         power: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 3v8"/><path d="M7.05 5.64a8 8 0 1 0 9.9 0"/></svg>',
         home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>',
@@ -958,18 +1472,57 @@
         vars: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h6m0 0l-2-2m2 2l-2 2M9 16H3m0 0l2-2m-2 2l2 2"/><rect x="11.5" y="5.5" width="9.5" height="13" rx="2"/><text x="16.2" y="15.2" text-anchor="middle" fill="currentColor" stroke="none" font-size="10" font-style="italic" font-family="Georgia,serif">x</text></svg>',
         book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M2 5.5A2.5 2.5 0 0 1 4.5 4H12v15.5H4.5A2.5 2.5 0 0 0 2 21V5.5z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 4H12v15.5h7.5A2.5 2.5 0 0 1 22 21V5.5z"/></svg>',
         dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="2.2"/></svg>',
-        up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',
-        down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
-        left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',
-        right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
+        up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',
+        down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+        left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',
+        right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
         pgup: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M7 12l5-5 5 5"/><path d="M7 17.5l5-5 5 5"/></svg>',
         pgdn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6.5l5 5 5-5"/><path d="M7 12l5 5 5-5"/></svg>',
         del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 6H9l-6 6 6 6h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/></svg>',
-        fmt: '<svg viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h17l-3-3"/><path d="M21 9H4l3 3"/></svg>',
-        frac: '<svg viewBox="0 0 26 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="1.8" width="8" height="6" rx="1" fill="currentColor"/><path d="M4 10h18" stroke-width="1.9" stroke-linecap="round"/><rect x="9" y="12.2" width="8" height="6" rx="1"/></svg>',
-        sqrt: '<svg viewBox="0 0 28 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l3.2 5L10.5 3.5H25"/><rect x="13" y="7" width="8.5" height="8" rx="1" fill="currentColor" stroke="none"/></svg>',
-        pow: '<svg viewBox="0 0 26 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="7.5" width="9" height="9" rx="1" fill="currentColor" stroke="none"/><rect x="15" y="2.2" width="6.5" height="6.5" rx="1"/></svg>',
-        sq: '<svg viewBox="0 0 26 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="7.5" width="9.5" height="9.5" rx="1" fill="currentColor" stroke="none"/><text x="18" y="9" text-anchor="middle" fill="currentColor" stroke="none" font-size="9.5" font-weight="700">2</text></svg>'
+        fmt: '<svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.2h18l-2.8-2.6"/><path d="M21.5 7.8h-18l2.8 2.6"/></svg>',
+
+        /* Primary Key Vector Math Symbols */
+        frac: '<svg class="key-svg" viewBox="0 0 26 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="1.4" width="8" height="6" rx="1.1" fill="currentColor" stroke="none"/><path d="M4.2 10h17.6" stroke-width="1.8"/><rect x="9" y="12.6" width="8" height="6" rx="1.1" stroke-width="1.5"/></svg>',
+        sqrt: '<svg class="key-svg" viewBox="0 0 28 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2.4 11.8l3.2 5.2L10.2 3h15.2" stroke-width="1.9"/><rect x="12.8" y="6.6" width="9.4" height="9" rx="1.2" fill="currentColor" stroke="none"/></svg>',
+        pow: '<svg class="key-svg" viewBox="0 0 26 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3.8" y="7.6" width="9.4" height="9.4" rx="1.3" fill="currentColor" stroke="none"/><rect x="15.2" y="2.2" width="6.8" height="6.6" rx="1.1" stroke-width="1.5"/></svg>',
+        sq: '<svg class="key-svg" viewBox="0 0 26 20" fill="none" stroke="currentColor"><rect x="3.8" y="7.4" width="9.8" height="9.8" rx="1.3" fill="currentColor" stroke="none"/><text x="18.2" y="9.8" text-anchor="middle" fill="currentColor" font-size="10.2" font-weight="700" font-family="system-ui,sans-serif">2</text></svg>',
+        xPow: '<svg class="key-svg" viewBox="0 0 26 20" fill="none" stroke="currentColor"><text x="8.6" y="15.6" text-anchor="middle" fill="currentColor" font-size="14.5" font-style="italic" font-family="Georgia,serif">x</text><rect x="14.8" y="2.4" width="6.8" height="6.6" rx="1.1" stroke-width="1.4"/></svg>',
+        xSq: '<svg class="key-svg" viewBox="0 0 24 20" fill="none" stroke="currentColor"><text x="8.6" y="15.8" text-anchor="middle" fill="currentColor" font-size="14.5" font-style="italic" font-family="Georgia,serif">x</text><text x="17.2" y="9.8" text-anchor="middle" fill="currentColor" font-size="9.5" font-weight="700" font-family="system-ui,sans-serif">2</text></svg>',
+        xInv: '<svg class="key-svg" viewBox="0 0 28 20" fill="none" stroke="currentColor"><text x="7.8" y="15.8" text-anchor="middle" fill="currentColor" font-size="14.5" font-style="italic" font-family="Georgia,serif">x</text><path d="M13.5 7.4h4.2" stroke-width="1.4" stroke-linecap="round"/><text x="21.5" y="10.2" text-anchor="middle" fill="currentColor" font-size="9.2" font-weight="700" font-family="system-ui,sans-serif">1</text></svg>',
+        logBox: '<svg class="key-svg" viewBox="0 0 40 18" fill="none" stroke="currentColor"><text x="1" y="12.4" fill="currentColor" font-size="11" font-weight="600" font-family="system-ui,sans-serif">log</text><rect x="20.2" y="10.2" width="5.4" height="5.4" rx="0.9" fill="currentColor" stroke="none"/><rect x="28" y="3" width="8.6" height="9.4" rx="1.2" stroke-width="1.4"/></svg>',
+        times10: '<svg class="key-svg" viewBox="0 0 44 20" fill="none" stroke="currentColor"><text x="1" y="15.4" fill="currentColor" font-size="12.2" font-weight="650" font-family="system-ui,sans-serif">×10</text><rect x="29.5" y="2.6" width="7.4" height="7.2" rx="1.1" fill="currentColor" stroke="none"/></svg>',
+        times10x: '<svg class="key-svg" viewBox="0 0 42 20" fill="none" stroke="currentColor"><text x="1" y="15.4" fill="currentColor" font-size="12.2" font-weight="650" font-family="system-ui,sans-serif">×10</text><text x="33.2" y="9.4" text-anchor="middle" fill="currentColor" font-size="9.8" font-style="italic" font-family="Georgia,serif">x</text></svg>',
+        integral: '<svg class="key-svg" viewBox="0 0 30 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9.8 3.6c-.9-.8-2.3-.5-2.6.9L5.4 15.6c-.3 1.4-1.7 1.7-2.6.9" stroke-width="1.8"/><rect x="11.6" y="1.6" width="5" height="4.8" rx="0.8" stroke-width="1.2"/><rect x="8.6" y="13.4" width="5" height="4.8" rx="0.8" stroke-width="1.2"/><rect x="16.4" y="6.8" width="9" height="8" rx="1.1" fill="currentColor" stroke="none"/></svg>',
+        dms: '<svg class="key-svg" viewBox="0 0 30 16" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="6.2" cy="5.8" r="2.1" stroke-width="1.45"/><path d="M13.5 3.6c-.2 2-.6 3.5-1.5 4.8" stroke-width="1.65"/><path d="M20.2 3.6c-.2 2-.6 3.5-1.5 4.8M24.2 3.6c-.2 2-.6 3.5-1.5 4.8" stroke-width="1.65"/></svg>',
+        sToD: '<svg class="key-svg" viewBox="0 0 34 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><text x="1.5" y="12.8" fill="currentColor" font-size="11.5" font-weight="700" font-family="system-ui,sans-serif">S</text><path d="M11.2 8h11.6M13.6 5.4L11 8l2.6 2.6M20.4 5.4L23 8l-2.6 2.6" stroke-width="1.45"/><text x="25.2" y="12.8" fill="currentColor" font-size="11.5" font-weight="700" font-family="system-ui,sans-serif">D</text></svg>'
+      };
+
+      /* Crisp Vector SHIFT / ALPHA / Secondary Legend Math Symbols */
+      const SYM = {
+        /* n-th root: italic 'n' tucked in upper-left notch, hollow radicand box enclosed INSIDE radical under overbar */
+        nthRoot: '<svg class="leg-svg" viewBox="0 0 29 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><text x="0.8" y="6.8" fill="currentColor" stroke="none" font-size="8.2" font-style="italic" font-family="Georgia,serif" font-weight="700">n</text><path d="M1.4 9.5h2.9l2.6 4.6L11.2 2H27.2" stroke-width="1.45"/><rect x="13.6" y="4.8" width="10.2" height="8.8" rx="1.2" stroke-width="1.3"/></svg>',
+        /* cube root: bold '3' tucked in upper-left notch, hollow radicand box enclosed INSIDE radical under overbar */
+        cubeRoot: '<svg class="leg-svg" viewBox="0 0 29 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><text x="1.2" y="6.9" fill="currentColor" stroke="none" font-size="8" font-weight="700" font-family="system-ui,sans-serif">3</text><path d="M1.4 9.5h2.9l2.6 4.6L11.2 2H27.2" stroke-width="1.45"/><rect x="13.6" y="4.8" width="10.2" height="8.8" rx="1.2" stroke-width="1.3"/></svg>',
+        /* mixed fraction: solid whole box on left + horizontal bar + stacked hollow numerator & denominator boxes */
+        mixedFrac: '<svg class="leg-svg" viewBox="0 0 27 17" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="0.8" y="4.7" width="6.8" height="7.6" rx="1.1" fill="currentColor" stroke="none"/><path d="M10.8 8.5h14.8" stroke-width="1.5"/><rect x="14.2" y="1" width="8" height="5.5" rx="0.9" stroke-width="1.3"/><rect x="14.2" y="10.5" width="8" height="5.5" rx="0.9" stroke-width="1.3"/></svg>',
+        /* reciprocal: solid box with crisp -1 superscript */
+        inv: '<svg class="leg-svg" viewBox="0 0 23 15" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="1.2" y="4.4" width="7.8" height="8.6" rx="1.1" fill="currentColor" stroke="none"/><path d="M11.6 5h3.8" stroke-width="1.35"/><text x="18.6" y="7.9" text-anchor="middle" fill="currentColor" font-size="8.4" font-weight="700" font-family="system-ui,sans-serif">1</text></svg>',
+        /* definite integral legend */
+        integral: '<svg class="leg-svg" viewBox="0 0 28 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8.8 2.8c-.9-.7-2-.4-2.3.8L4.8 12.6c-.3 1.2-1.4 1.5-2.3.8" stroke-width="1.55"/><rect x="10.6" y="1" width="4.4" height="4.2" rx="0.7" stroke-width="1.1"/><rect x="7.8" y="10.6" width="4.4" height="4.2" rx="0.7" stroke-width="1.1"/><rect x="15.4" y="4.8" width="8.6" height="7.6" rx="1" fill="currentColor" stroke="none"/></svg>',
+        /* derivative d/dx legend */
+        deriv: '<svg class="leg-svg" viewBox="0 0 25 16" fill="none" stroke="currentColor" stroke-linecap="round"><text x="6.2" y="6.8" text-anchor="middle" fill="currentColor" font-size="7.4" font-style="italic" font-family="Georgia,serif">d</text><path d="M1 8.4h10.8" stroke-width="1.2"/><text x="6.4" y="14.9" text-anchor="middle" fill="currentColor" font-size="7.1" font-style="italic" font-family="Georgia,serif">dx</text><rect x="14.2" y="4.6" width="8.2" height="7.8" rx="1" fill="currentColor" stroke="none"/></svg>',
+        /* summation legend */
+        sum: '<svg class="leg-svg" viewBox="0 0 22 15" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M10.4 2.4H2.4l4.8 5.2-4.8 5.2h8" stroke-width="1.5"/><rect x="12.6" y="4.4" width="7" height="6.8" rx="0.9" fill="currentColor" stroke="none"/></svg>',
+        /* product legend */
+        prod: '<svg class="leg-svg" viewBox="0 0 22 15" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M2.2 2.8h8.6M4 2.8v9.8M9 2.8v9.8" stroke-width="1.45"/><rect x="13" y="4.4" width="7" height="6.8" rx="0.9" fill="currentColor" stroke="none"/></svg>',
+        /* 10^box legend */
+        tenPow: '<svg class="leg-svg" viewBox="0 0 24 15" fill="none" stroke="currentColor"><text x="0.8" y="13" fill="currentColor" font-size="10.4" font-weight="700" font-family="system-ui,sans-serif">10</text><rect x="14.4" y="1.4" width="6.2" height="6.2" rx="0.9" fill="currentColor" stroke="none"/></svg>',
+        /* e^box legend */
+        ePow: '<svg class="leg-svg" viewBox="0 0 18 15" fill="none" stroke="currentColor"><text x="1.2" y="13" fill="currentColor" font-size="11.2" font-style="italic" font-weight="700" font-family="Georgia,serif">e</text><rect x="9.2" y="1.4" width="6.2" height="6.2" rx="0.9" fill="currentColor" stroke="none"/></svg>',
+        /* degree-minute-second legend */
+        dms: '<svg class="leg-svg" viewBox="0 0 26 14" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="4.8" cy="5.6" r="1.9" stroke-width="1.3"/><path d="M11.6 3.5c-.2 1.8-.5 3.1-1.3 4.3" stroke-width="1.5"/><path d="M17.6 3.5c-.2 1.8-.5 3.1-1.3 4.3M21.2 3.5c-.2 1.8-.5 3.1-1.3 4.3" stroke-width="1.5"/></svg>',
+        /* a b/c <=> d/c legend */
+        mixedConv: '<svg class="leg-svg" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><text x="1" y="11" fill="currentColor" font-size="7" font-style="italic" font-family="Georgia,serif">a</text><text x="6.6" y="6.8" fill="currentColor" font-size="6.4" font-style="italic" font-family="Georgia,serif">b</text><path d="M5.6 8h6.2" stroke-width="1"/><text x="6.8" y="14" fill="currentColor" font-size="6.4" font-style="italic" font-family="Georgia,serif">c</text><path d="M14.2 8h7.6M16 6.2L14 8l2 1.8M20 6.2L22 8l-2 1.8" stroke-width="1.15"/><text x="26" y="6.8" fill="currentColor" font-size="6.4" font-style="italic" font-family="Georgia,serif">d</text><path d="M24.6 8h6.2" stroke-width="1"/><text x="26" y="14" fill="currentColor" font-size="6.4" font-style="italic" font-family="Georgia,serif">c</text></svg>'
       };
 
       const toastTimer = { id: 0 };
@@ -982,11 +1535,14 @@
         toastTimer.id = setTimeout(() => el.classList.remove('show'), ms);
       }
 
-      /* Build 20-icon LCD status bar */
-      const statusEls = [];
-      (function buildStatusBar() {
+      /* Dynamic status bar builder */
+      let statusEls = [];
+      function buildStatusBar(family) {
         const bar = $('lcd-status');
-        STATUS_LABELS.forEach((s) => {
+        bar.innerHTML = '';
+        statusEls = [];
+        const list = STATUS_BARS[family] || STATUS_BARS.cw2;
+        list.forEach((s) => {
           const span = document.createElement('span');
           span.className = 'st-ind' + (s.box ? ' box' : '');
           span.textContent = s.t;
@@ -994,10 +1550,12 @@
           bar.appendChild(span);
           statusEls.push(span);
         });
-      })();
+      }
 
-      /* Build exact 48-key fx-991CN CW hardware layout */
-      const keyButtons = new Map(); // kiko -> Set<HTMLElement>
+      /* Key registration & builders */
+      const keyButtons = new Map();
+      const pressedSet = new Set();
+
       function registerKeyBtn(kiko, btn) {
         if (!keyButtons.has(kiko)) keyButtons.set(kiko, new Set());
         keyButtons.get(kiko).add(btn);
@@ -1013,39 +1571,52 @@
         btn.addEventListener('lostpointercapture', rel);
       }
 
+      function mkLegendHtml(opts) {
+        if (opts.dual) {
+          const parts = [];
+          if (opts.s) parts.push('<span class="leg-s">' + opts.s + '</span>');
+          if (opts.a) parts.push('<span class="leg-a">' + opts.a + '</span>');
+          if (opts.b) parts.push('<span class="leg-b">' + opts.b + '</span>');
+          return '<div class="leg-dual' + (parts.length > 1 ? ' spread' : '') + '">' + parts.join('') + '</div>';
+        }
+        return opts.leg || '';
+      }
+
       function mkKey(opts) {
         const w = document.createElement('div');
-        w.className = 'key-wrap' + (opts.tallLeg ? ' has-tall-leg' : '');
+        w.className = 'key-wrap';
         if (opts.style) w.style.cssText = opts.style;
-        if (opts.leg) {
+        const legContent = mkLegendHtml(opts);
+        if (legContent || opts.keepLegSpace) {
           const l = document.createElement('div');
-          l.className = 'key-legend' + (opts.shiftLeg ? ' shift-leg' : (opts.shiftCenter ? ' shift-center' : ''));
-          l.innerHTML = opts.leg;
+          const hasSvg = /<svg/i.test(legContent);
+          l.className = 'key-legend' +
+            (hasSvg ? ' has-svg' : '') +
+            (opts.shiftLeg ? ' shift-leg' : (opts.shiftCenter ? ' shift-center' : ''));
+          l.innerHTML = legContent;
           w.appendChild(l);
         }
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'ckey ' + (opts.cls || '');
         b.innerHTML = opts.html;
-        b.setAttribute('aria-label', opts.aria || opts.leg || '');
+        b.setAttribute('aria-label', opts.aria || opts.html.replace(/<[^>]+>/g, '') || '');
         registerKeyBtn(opts.kiko, b);
         w.appendChild(b);
         return w;
       }
 
-      (function buildKeypad() {
+      /* Keypad Layout 1: ClassWiz II (48 keys, CN & EN) */
+      function buildCw2Keypad(isEn) {
         const kp = $('keypad');
-
-        /* Top control cluster (6 cols x 3 rows) */
         const top = document.createElement('div');
         top.className = 'kp-row-top';
         const place = (el, col, row) => { el.style.gridColumn = String(col); el.style.gridRow = String(row); top.appendChild(el); };
 
-        place(mkKey({ kiko: 0xff, leg: '开机', cls: 'is-ctrl is-power', html: ICO.power, aria: '开机 ON' }), 1, 1);
-        place(mkKey({ kiko: 0x17, leg: '主屏幕', cls: 'is-ctrl', html: ICO.home, aria: '主屏幕 HOME' }), 2, 1);
+        place(mkKey({ kiko: 0xff, leg: isEn ? 'ON' : '开机', cls: 'is-ctrl is-power', html: ICO.power, aria: 'ON' }), 1, 1);
+        place(mkKey({ kiko: 0x17, leg: isEn ? 'HOME' : '主屏幕', cls: 'is-ctrl', html: ICO.home, aria: 'HOME' }), 2, 1);
         place(mkKey({ kiko: 0x37, cls: 'is-dpad', html: ICO.up, aria: '上' }), 4, 1);
 
-        // Page Up/Down joined rocker pill at col 6 spanning rows 1-2
         const rockerWrap = document.createElement('div');
         rockerWrap.className = 'key-wrap page-rocker';
         const pill = document.createElement('div');
@@ -1060,69 +1631,74 @@
         rockerWrap.appendChild(pill);
         top.appendChild(rockerWrap);
 
-        place(mkKey({ kiko: 0x06, leg: '设置', cls: 'is-ctrl', html: ICO.settings, aria: '设置 SETTINGS' }), 1, 2);
-        place(mkKey({ kiko: 0x16, cls: 'is-ctrl', html: ICO.back, aria: '返回 BACK' }), 2, 2);
+        place(mkKey({ kiko: 0x06, leg: isEn ? 'SETTINGS' : '设置', cls: 'is-ctrl', html: ICO.settings, aria: 'SETTINGS' }), 1, 2);
+        place(mkKey({ kiko: 0x16, cls: 'is-ctrl', html: ICO.back, aria: 'BACK' }), 2, 2);
         place(mkKey({ kiko: 0x26, cls: 'is-dpad', html: ICO.left, aria: '左' }), 3, 2);
-        place(mkKey({ kiko: 0x36, cls: 'is-dpad ok', html: 'OK', aria: '确认 OK' }), 4, 2);
+        place(mkKey({ kiko: 0x36, cls: 'is-dpad ok', html: 'OK', aria: 'OK' }), 4, 2);
         place(mkKey({ kiko: 0x46, cls: 'is-dpad', html: ICO.right, aria: '右' }), 5, 2);
 
         place(mkKey({ kiko: 0x05, leg: 'SHIFT', shiftCenter: true, cls: 'is-ctrl is-shift', html: ICO.shift, aria: 'SHIFT' }), 1, 3);
-        place(mkKey({ kiko: 0x15, leg: '变量', cls: 'is-ctrl', html: ICO.vars, aria: '变量 VARIABLE' }), 2, 3);
-        place(mkKey({ kiko: 0x25, leg: '功能', cls: 'is-ctrl', html: '<span class="k-italic">f<span style="font-style:normal;font-size:0.8em">(</span>x<span style="font-style:normal;font-size:0.8em">)</span></span>', aria: '功能 f(x)' }), 3, 3);
+        place(mkKey({ kiko: 0x15, leg: isEn ? 'VARIABLE' : '变量', cls: 'is-ctrl', html: ICO.vars, aria: 'VARIABLE' }), 2, 3);
+        place(mkKey({ kiko: 0x25, leg: isEn ? 'FUNCTION' : '功能', cls: 'is-ctrl', html: '<span class="k-italic">f<span style="font-style:normal;font-size:0.8em">(</span>x<span style="font-style:normal;font-size:0.8em">)</span></span>', aria: 'f(x)' }), 3, 3);
         place(mkKey({ kiko: 0x35, cls: 'is-dpad', html: ICO.down, aria: '下' }), 4, 3);
-        place(mkKey({ kiko: 0x45, leg: '目录', cls: 'is-ctrl', html: ICO.book, aria: '目录 CATALOG' }), 5, 3);
-        place(mkKey({ kiko: 0x55, leg: '工具', cls: 'is-ctrl', html: ICO.dots, aria: '工具 TOOLS' }), 6, 3);
+        place(mkKey({ kiko: 0x45, leg: isEn ? 'CATALOG' : '目录', cls: 'is-ctrl', html: ICO.book, aria: 'CATALOG' }), 5, 3);
+        place(mkKey({ kiko: 0x55, leg: isEn ? 'TOOLS' : '工具', cls: 'is-ctrl', html: ICO.dots, aria: 'TOOLS' }), 6, 3);
 
-        /* Scientific Row 1 */
         const sci1 = document.createElement('div');
         sci1.className = 'kp-row-sci';
         [
-          { kiko: 0x04, leg: '° \' ″', shiftLeg: true, html: '<span class="k-italic">x</span>', aria: 'x' },
-          { kiko: 0x14, leg: '■<span style="font-size:0.85em">□⁄□</span>', shiftLeg: true, html: ICO.frac, aria: '分数' },
-          { kiko: 0x24, leg: 'ⁿ√□', shiftLeg: true, html: ICO.sqrt, aria: '根号' },
-          { kiko: 0x34, leg: '■⁻¹', shiftLeg: true, html: ICO.pow, aria: '幂' },
+          { kiko: 0x04, leg: isEn ? 'QR' : SYM.dms, shiftLeg: true, html: '<span class="k-italic">x</span>', aria: 'x' },
+          { kiko: 0x14, leg: SYM.mixedFrac, shiftLeg: true, html: ICO.frac, aria: '分数' },
+          { kiko: 0x24, leg: SYM.nthRoot, shiftLeg: true, html: ICO.sqrt, aria: '根号' },
+          { kiko: 0x34, leg: SYM.inv, shiftLeg: true, html: ICO.pow, aria: '幂' },
           { kiko: 0x44, leg: 'log', shiftLeg: true, html: ICO.sq, aria: '平方' },
-          { kiko: 0x54, leg: 'ln', shiftLeg: true, html: '<span class="k-math" style="font-size:0.86em">log<sub>■</sub>□</span>', aria: '对数' }
+          { kiko: 0x54, leg: 'ln', shiftLeg: true, html: ICO.logBox, aria: '对数' }
         ].forEach((k) => sci1.appendChild(mkKey({ ...k, cls: 'is-sci' })));
 
-        /* Scientific Row 2 */
         const sci2 = document.createElement('div');
         sci2.className = 'kp-row-sci';
         [
-          { kiko: 0x03, leg: '<i>e</i>', shiftLeg: true, html: '(−)', aria: '负号' },
-          { kiko: 0x13, leg: 'sin⁻¹', shiftLeg: true, html: 'sin', aria: 'sin' },
-          { kiko: 0x23, leg: 'cos⁻¹', shiftLeg: true, html: 'cos', aria: 'cos' },
-          { kiko: 0x33, leg: 'tan⁻¹', shiftLeg: true, html: 'tan', aria: 'tan' },
+          isEn
+            ? { kiko: 0x03, keepLegSpace: true, html: 'Ans', aria: 'Ans' }
+            : { kiko: 0x03, leg: '<i>e</i>', shiftLeg: true, html: '(−)', aria: '负号' },
+          { kiko: 0x13, leg: 'sin<sup>−1</sup>', shiftLeg: true, html: 'sin', aria: 'sin' },
+          { kiko: 0x23, leg: 'cos<sup>−1</sup>', shiftLeg: true, html: 'cos', aria: 'cos' },
+          { kiko: 0x33, leg: 'tan<sup>−1</sup>', shiftLeg: true, html: 'tan', aria: 'tan' },
           { kiko: 0x43, leg: '=', shiftLeg: true, html: '(', aria: '左括号' },
           { kiko: 0x53, leg: ',', shiftLeg: true, html: ')', aria: '右括号' }
         ].forEach((k) => sci2.appendChild(mkKey({ ...k, cls: 'is-sci' })));
 
-        /* Numeric Rows (4 rows x 5 cols) */
         const num = document.createElement('div');
         num.className = 'kp-row-num';
         [
           { kiko: 0x02, leg: 'π', shiftLeg: true, cls: 'is-num', html: '7', aria: '7' },
-          { kiko: 0x12, leg: '∠', shiftLeg: true, cls: 'is-num', html: '8', aria: '8' },
+          { kiko: 0x12, leg: isEn ? '<i>e</i>' : '∠', shiftLeg: true, cls: 'is-num', html: '8', aria: '8' },
           { kiko: 0x22, leg: '<i>i</i>', shiftLeg: true, cls: 'is-num', html: '9', aria: '9' },
-          { kiko: 0x32, leg: '插入', cls: 'is-ac', html: ICO.del, aria: '退格删除' },
-          { kiko: 0x42, leg: '关机', cls: 'is-ac', html: 'AC', aria: 'AC' },
+          { kiko: 0x32, leg: isEn ? 'INS' : '插入', cls: 'is-ac', html: ICO.del, aria: 'DEL' },
+          { kiko: 0x42, leg: isEn ? 'OFF' : '关机', cls: 'is-ac', html: 'AC', aria: 'AC' },
 
           { kiko: 0x01, leg: 'A', shiftLeg: true, cls: 'is-num', html: '4', aria: '4' },
           { kiko: 0x11, leg: 'B', shiftLeg: true, cls: 'is-num', html: '5', aria: '5' },
           { kiko: 0x21, leg: 'C', shiftLeg: true, cls: 'is-num', html: '6', aria: '6' },
-          { kiko: 0x31, leg: '∫<sub>■</sub><sup>□</sup>', shiftLeg: true, tallLeg: true, cls: 'is-op', html: '×', aria: '乘' },
-          { kiko: 0x41, leg: 'd/dx', shiftLeg: true, cls: 'is-op', html: '÷', aria: '除' },
+          isEn
+            ? { kiko: 0x31, keepLegSpace: true, cls: 'is-op', html: '×', aria: '乘' }
+            : { kiko: 0x31, leg: SYM.integral, shiftLeg: true, cls: 'is-op', html: '×', aria: '乘' },
+          isEn
+            ? { kiko: 0x41, keepLegSpace: true, cls: 'is-op', html: '÷', aria: '除' }
+            : { kiko: 0x41, leg: SYM.deriv, shiftLeg: true, cls: 'is-op', html: '÷', aria: '除' },
 
           { kiko: 0x00, leg: 'D', shiftLeg: true, cls: 'is-num', html: '1', aria: '1' },
           { kiko: 0x10, leg: 'E', shiftLeg: true, cls: 'is-num', html: '2', aria: '2' },
           { kiko: 0x20, leg: 'F', shiftLeg: true, cls: 'is-num', html: '3', aria: '3' },
-          { kiko: 0x30, leg: 'nPr', shiftLeg: true, cls: 'is-op', html: '+', aria: '加' },
-          { kiko: 0x40, leg: 'nCr', shiftLeg: true, cls: 'is-op', html: '−', aria: '减' },
+          { kiko: 0x30, leg: isEn ? SYM.dms : 'nPr', shiftLeg: true, cls: 'is-op', html: '+', aria: '加' },
+          { kiko: 0x40, leg: isEn ? '(−)' : 'nCr', shiftLeg: true, cls: 'is-op', html: '−', aria: '减' },
 
           { kiko: 0x64, leg: '<i>x</i>', shiftLeg: true, cls: 'is-num', html: '0', aria: '0' },
           { kiko: 0x63, leg: '<i>y</i>', shiftLeg: true, cls: 'is-num', html: '.', aria: '小数点' },
-          { kiko: 0x62, leg: '<i>z</i>', shiftLeg: true, cls: 'is-num', html: '<span class="k-pow10">×10<sup>■</sup></span>', aria: '×10^x' },
-          { kiko: 0x61, leg: 'Ans', shiftLeg: true, cls: 'is-fmt', html: '<span class="k-fmt"><span>格式</span>' + ICO.fmt + '</span>', aria: '格式 FORMAT' },
+          { kiko: 0x62, leg: '<i>z</i>', shiftLeg: true, cls: 'is-num', html: ICO.times10, aria: '×10^x' },
+          isEn
+            ? { kiko: 0x61, keepLegSpace: true, cls: 'is-fmt', html: '<span class="k-fmt"><span>FORMAT</span>' + ICO.fmt + '</span>', aria: 'FORMAT' }
+            : { kiko: 0x61, leg: 'Ans', shiftLeg: true, cls: 'is-fmt', html: '<span class="k-fmt"><span>格式</span>' + ICO.fmt + '</span>', aria: '格式 FORMAT' },
           { kiko: 0x60, leg: '≈', shiftLeg: true, cls: 'is-exe', html: 'EXE', aria: 'EXE' }
         ].forEach((k) => num.appendChild(mkKey(k)));
 
@@ -1130,9 +1706,249 @@
         kp.appendChild(sci1);
         kp.appendChild(sci2);
         kp.appendChild(num);
-      })();
+      }
 
-      /* Binary con_fig.bin parser (matches CasioEmuMsvc v51/v52) */
+      /* Classic 4-way D-pad builder for CW1 & ES PLUS */
+      function buildClassicDpad(label) {
+        const d = document.createElement('div');
+        d.className = 'dpad-cluster';
+        const mk = (kiko, cls, ico, aria) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'dpad-btn ' + cls;
+          b.innerHTML = ico;
+          b.setAttribute('aria-label', aria);
+          registerKeyBtn(kiko, b);
+          return b;
+        };
+        d.appendChild(mk(0x27, 'dpad-up', ICO.up, '上'));
+        d.appendChild(mk(0x26, 'dpad-lt', ICO.left, '左'));
+        const c = document.createElement('div');
+        c.className = 'dpad-center';
+        c.textContent = label || '';
+        d.appendChild(c);
+        d.appendChild(mk(0x37, 'dpad-rt', ICO.right, '右'));
+        d.appendChild(mk(0x36, 'dpad-dn', ICO.down, '下'));
+        return d;
+      }
+
+      /* Keypad Layout 2: ClassWiz I (50 keys, CN & EN) */
+      function buildCw1Keypad(isEn) {
+        const kp = $('keypad');
+        const top = document.createElement('div');
+        top.className = 'kp-row-top-classic';
+        const place = (el, col, row) => { el.style.gridColumn = String(col); el.style.gridRow = String(row); top.appendChild(el); };
+
+        place(mkKey({ kiko: 0x07, dual: true, s: 'SHIFT', cls: 'is-round-sm', html: '', aria: 'SHIFT' }), 1, 1);
+        place(mkKey({ kiko: 0x17, dual: true, a: 'ALPHA', cls: 'is-round-sm', html: '', aria: 'ALPHA' }), 2, 1);
+        top.appendChild(buildClassicDpad(''));
+        place(mkKey({ kiko: 0x47, leg: isEn ? 'MENU SETUP' : '菜单 设置', cls: 'is-round-sm', html: '', aria: 'MENU SETUP' }), 5, 1);
+        place(mkKey({ kiko: 0xff, leg: isEn ? 'ON' : '开机', cls: 'is-round-sm', html: '', aria: 'ON' }), 6, 1);
+
+        place(mkKey({ kiko: 0x06, keepLegSpace: true, cls: 'is-sci', html: 'OPTN', aria: 'OPTN' }), 1, 2);
+        place(mkKey({ kiko: 0x16, dual: true, s: 'SOLVE', a: '=', cls: 'is-sci', html: 'CALC', aria: 'CALC' }), 2, 2);
+        place(mkKey({ kiko: 0x46, dual: true, s: SYM.deriv, a: ':', cls: 'is-sci', html: ICO.integral, aria: '积分' }), 5, 2);
+        place(mkKey({ kiko: 0x56, dual: true, s: SYM.sum, cls: 'is-sci', html: '<span class="k-italic">x</span>', aria: 'x' }), 6, 2);
+
+        const sci1 = document.createElement('div');
+        sci1.className = 'kp-row-sci';
+        [
+          { kiko: 0x05, dual: true, s: SYM.mixedFrac, a: '÷R', html: ICO.frac, aria: '分数' },
+          { kiko: 0x15, dual: true, s: SYM.cubeRoot, html: ICO.sqrt, aria: '根号' },
+          { kiko: 0x25, dual: true, s: '<i>x</i><sup>3</sup>', b: 'DEC', html: ICO.xSq, aria: '平方' },
+          { kiko: 0x35, dual: true, s: SYM.nthRoot, b: 'HEX', html: ICO.xPow, aria: '幂' },
+          { kiko: 0x45, dual: true, s: SYM.tenPow, b: 'BIN', html: ICO.logBox, aria: '对数' },
+          { kiko: 0x55, dual: true, s: SYM.ePow, b: 'OCT', html: 'ln', aria: 'ln' }
+        ].forEach((k) => sci1.appendChild(mkKey({ ...k, cls: 'is-sci' })));
+
+        const sci2 = document.createElement('div');
+        sci2.className = 'kp-row-sci';
+        [
+          { kiko: 0x04, dual: true, s: 'log', a: 'A', html: '(−)', aria: '负号' },
+          { kiko: 0x14, dual: true, s: 'FACT', a: 'B', html: ICO.dms, aria: '度分秒' },
+          { kiko: 0x24, dual: true, s: '<i>x</i>!', a: 'C', html: ICO.xInv, aria: '倒数' },
+          { kiko: 0x34, dual: true, s: 'sin<sup>−1</sup>', a: 'D', html: 'sin', aria: 'sin' },
+          { kiko: 0x44, dual: true, s: 'cos<sup>−1</sup>', a: 'E', html: 'cos', aria: 'cos' },
+          { kiko: 0x54, dual: true, s: 'tan<sup>−1</sup>', a: 'F', html: 'tan', aria: 'tan' }
+        ].forEach((k) => sci2.appendChild(mkKey({ ...k, cls: 'is-sci' })));
+
+        const sci3 = document.createElement('div');
+        sci3.className = 'kp-row-sci';
+        [
+          { kiko: 0x03, dual: true, s: isEn ? 'RECALL' : '调用', html: 'STO', aria: 'STO' },
+          { kiko: 0x13, dual: true, s: '←', a: '<i>i</i>', html: 'ENG', aria: 'ENG' },
+          { kiko: 0x23, dual: true, s: 'Abs', html: '(', aria: '左括号' },
+          { kiko: 0x33, dual: true, s: ',', a: '<i>x</i>', html: ')', aria: '右括号' },
+          { kiko: 0x43, dual: true, s: SYM.mixedConv, a: '<i>y</i>', html: ICO.sToD, aria: 'S<=>D' },
+          { kiko: 0x53, dual: true, s: 'M−', a: 'M', html: 'M+', aria: 'M+' }
+        ].forEach((k) => sci3.appendChild(mkKey({ ...k, cls: 'is-sci' })));
+
+        const num = document.createElement('div');
+        num.className = 'kp-row-num';
+        [
+          { kiko: 0x02, dual: true, s: isEn ? 'CONST' : '科学常数', cls: 'is-num', html: '7', aria: '7' },
+          { kiko: 0x12, dual: true, s: isEn ? 'CONV' : '单位换算', cls: 'is-num', html: '8', aria: '8' },
+          { kiko: 0x22, dual: true, s: isEn ? 'RESET' : '复位', cls: 'is-num', html: '9', aria: '9' },
+          { kiko: 0x32, dual: true, s: isEn ? 'INS' : '插入', a: isEn ? 'UNDO' : '撤消', cls: 'is-ac is-accent-blue', html: 'DEL', aria: 'DEL' },
+          { kiko: 0x42, dual: true, s: isEn ? 'OFF' : '关机', cls: 'is-ac is-accent-blue', html: 'AC', aria: 'AC' },
+
+          { kiko: 0x01, keepLegSpace: true, cls: 'is-num', html: '4', aria: '4' },
+          { kiko: 0x11, keepLegSpace: true, cls: 'is-num', html: '5', aria: '5' },
+          { kiko: 0x21, keepLegSpace: true, cls: 'is-num', html: '6', aria: '6' },
+          { kiko: 0x31, dual: true, s: 'nPr', cls: 'is-op', html: '×', aria: '乘' },
+          { kiko: 0x41, dual: true, s: 'nCr', cls: 'is-op', html: '÷', aria: '除' },
+
+          { kiko: 0x00, keepLegSpace: true, cls: 'is-num', html: '1', aria: '1' },
+          { kiko: 0x10, keepLegSpace: true, cls: 'is-num', html: '2', aria: '2' },
+          { kiko: 0x20, keepLegSpace: true, cls: 'is-num', html: '3', aria: '3' },
+          { kiko: 0x30, dual: true, s: 'Pol', cls: 'is-op', html: '+', aria: '加' },
+          { kiko: 0x40, dual: true, s: 'Rec', cls: 'is-op', html: '−', aria: '减' },
+
+          { kiko: 0x64, dual: true, s: 'Rnd', cls: 'is-num', html: '0', aria: '0' },
+          { kiko: 0x63, dual: true, s: 'Ran#', a: 'RanInt', cls: 'is-num', html: '.', aria: '小数点' },
+          { kiko: 0x62, dual: true, s: 'π', a: '<i>e</i>', cls: 'is-num', html: ICO.times10x, aria: '×10^x' },
+          { kiko: 0x61, dual: true, s: '%', cls: 'is-fmt', html: 'Ans', aria: 'Ans' },
+          { kiko: 0x60, dual: true, s: '≈', cls: 'is-exe', html: '=', aria: '=' }
+        ].forEach((k) => num.appendChild(mkKey(k)));
+
+        kp.appendChild(top);
+        kp.appendChild(sci1);
+        kp.appendChild(sci2);
+        kp.appendChild(sci3);
+        kp.appendChild(num);
+      }
+
+      /* Keypad Layout 3: ES PLUS (50 keys, fx-570VN PLUS) */
+      function buildEsPlusKeypad() {
+        const kp = $('keypad');
+        const top = document.createElement('div');
+        top.className = 'kp-row-top-classic';
+        const place = (el, col, row) => { el.style.gridColumn = String(col); el.style.gridRow = String(row); top.appendChild(el); };
+
+        place(mkKey({ kiko: 0x07, dual: true, s: 'SHIFT', cls: 'is-round-sm', html: '', aria: 'SHIFT' }), 1, 1);
+        place(mkKey({ kiko: 0x17, dual: true, a: 'ALPHA', cls: 'is-round-sm', html: '', aria: 'ALPHA' }), 2, 1);
+        top.appendChild(buildClassicDpad('REPLAY'));
+        place(mkKey({ kiko: 0x47, leg: 'MODE SETUP', cls: 'is-round-sm', html: '', aria: 'MODE SETUP' }), 5, 1);
+        place(mkKey({ kiko: 0xff, leg: 'ON', cls: 'is-round-sm', html: '', aria: 'ON' }), 6, 1);
+
+        place(mkKey({ kiko: 0x06, dual: true, s: 'SOLVE', a: '=', cls: 'is-sci', html: 'CALC', aria: 'CALC' }), 1, 2);
+        place(mkKey({ kiko: 0x16, dual: true, s: SYM.deriv, a: ':', cls: 'is-sci', html: ICO.integral, aria: '积分' }), 2, 2);
+        place(mkKey({ kiko: 0x46, dual: true, s: '<i>x</i>!', cls: 'is-sci', html: ICO.xInv, aria: '倒数' }), 5, 2);
+        place(mkKey({ kiko: 0x56, dual: true, s: SYM.sum, a: SYM.prod, cls: 'is-sci', html: ICO.logBox, aria: '对数' }), 6, 2);
+
+        const sci1 = document.createElement('div');
+        sci1.className = 'kp-row-sci';
+        [
+          { kiko: 0x05, dual: true, s: SYM.mixedFrac, a: '÷R', html: ICO.frac, aria: '分数' },
+          { kiko: 0x15, dual: true, s: SYM.cubeRoot, html: ICO.sqrt, aria: '根号' },
+          { kiko: 0x25, dual: true, s: '<i>x</i><sup>3</sup>', b: 'DEC', html: ICO.xSq, aria: '平方' },
+          { kiko: 0x35, dual: true, s: SYM.nthRoot, b: 'HEX', html: ICO.xPow, aria: '幂' },
+          { kiko: 0x45, dual: true, s: SYM.tenPow, b: 'BIN', html: 'log', aria: 'log' },
+          { kiko: 0x55, dual: true, s: SYM.ePow, b: 'OCT', html: 'ln', aria: 'ln' }
+        ].forEach((k) => sci1.appendChild(mkKey({ ...k, cls: 'is-sci' })));
+
+        const sci2 = document.createElement('div');
+        sci2.className = 'kp-row-sci';
+        [
+          { kiko: 0x04, dual: true, s: '∠', a: 'A', html: '(−)', aria: '负号' },
+          { kiko: 0x14, dual: true, s: 'FACT', a: 'B', html: ICO.dms, aria: '度分秒' },
+          { kiko: 0x24, dual: true, s: 'Abs', a: 'C', html: 'hyp', aria: 'hyp' },
+          { kiko: 0x34, dual: true, s: 'sin<sup>−1</sup>', a: 'D', html: 'sin', aria: 'sin' },
+          { kiko: 0x44, dual: true, s: 'cos<sup>−1</sup>', a: 'E', html: 'cos', aria: 'cos' },
+          { kiko: 0x54, dual: true, s: 'tan<sup>−1</sup>', a: 'F', html: 'tan', aria: 'tan' }
+        ].forEach((k) => sci2.appendChild(mkKey({ ...k, cls: 'is-sci' })));
+
+        const sci3 = document.createElement('div');
+        sci3.className = 'kp-row-sci';
+        [
+          { kiko: 0x03, dual: true, s: 'STO', html: 'RCL', aria: 'RCL' },
+          { kiko: 0x13, dual: true, s: '←', a: '<i>i</i>', html: 'ENG', aria: 'ENG' },
+          { kiko: 0x23, dual: true, s: '%', html: '(', aria: '左括号' },
+          { kiko: 0x33, dual: true, s: ',', a: 'X', html: ')', aria: '右括号' },
+          { kiko: 0x43, dual: true, s: SYM.mixedConv, a: 'Y', html: ICO.sToD, aria: 'S<=>D' },
+          { kiko: 0x53, dual: true, s: 'M−', a: 'M', html: 'M+', aria: 'M+' }
+        ].forEach((k) => sci3.appendChild(mkKey({ ...k, cls: 'is-sci' })));
+
+        const num = document.createElement('div');
+        num.className = 'kp-row-num';
+        [
+          { kiko: 0x02, dual: true, s: 'CONST', cls: 'is-num', html: '7', aria: '7' },
+          { kiko: 0x12, dual: true, s: 'CONV', cls: 'is-num', html: '8', aria: '8' },
+          { kiko: 0x22, dual: true, s: 'CLR', cls: 'is-num', html: '9', aria: '9' },
+          { kiko: 0x32, dual: true, s: 'INS', cls: 'is-ac is-accent-orange', html: 'DEL', aria: 'DEL' },
+          { kiko: 0x42, dual: true, s: 'OFF', cls: 'is-ac is-accent-orange', html: 'AC', aria: 'AC' },
+
+          { kiko: 0x01, dual: true, s: 'MATRIX', cls: 'is-num', html: '4', aria: '4' },
+          { kiko: 0x11, dual: true, s: 'VECTOR', cls: 'is-num', html: '5', aria: '5' },
+          { kiko: 0x21, keepLegSpace: true, cls: 'is-num', html: '6', aria: '6' },
+          { kiko: 0x31, dual: true, s: 'nPr', a: 'GCD', cls: 'is-op', html: '×', aria: '乘' },
+          { kiko: 0x41, dual: true, s: 'nCr', a: 'LCM', cls: 'is-op', html: '÷', aria: '除' },
+
+          { kiko: 0x00, dual: true, s: 'STAT/DIST', cls: 'is-num', html: '1', aria: '1' },
+          { kiko: 0x10, dual: true, s: 'CMPLX', cls: 'is-num', html: '2', aria: '2' },
+          { kiko: 0x20, dual: true, s: 'BASE', cls: 'is-num', html: '3', aria: '3' },
+          { kiko: 0x30, dual: true, s: 'Pol', a: 'Int', cls: 'is-op', html: '+', aria: '加' },
+          { kiko: 0x40, dual: true, s: 'Rec', a: 'Intg', cls: 'is-op', html: '−', aria: '减' },
+
+          { kiko: 0x64, dual: true, s: 'Rnd', cls: 'is-num', html: '0', aria: '0' },
+          { kiko: 0x63, dual: true, s: 'Ran#', a: 'RanInt', cls: 'is-num', html: '.', aria: '小数点' },
+          { kiko: 0x62, dual: true, s: 'π', a: '<i>e</i>', cls: 'is-num', html: ICO.times10x, aria: '×10^x' },
+          { kiko: 0x61, dual: true, s: 'DRG▸', a: 'PreAns', cls: 'is-fmt', html: 'Ans', aria: 'Ans' },
+          { kiko: 0x60, dual: true, s: '≈', cls: 'is-exe', html: '=', aria: '=' }
+        ].forEach((k) => num.appendChild(mkKey(k)));
+
+        kp.appendChild(top);
+        kp.appendChild(sci1);
+        kp.appendChild(sci2);
+        kp.appendChild(sci3);
+        kp.appendChild(num);
+      }
+
+      function buildKeypad(model) {
+        keyButtons.clear();
+        pressedSet.clear();
+        $('keypad').innerHTML = '';
+        $('calc-chassis').dataset.layout = model.family;
+        if (model.layout === 'cw2_cn') buildCw2Keypad(false);
+        else if (model.layout === 'cw2_en') buildCw2Keypad(true);
+        else if (model.layout === 'cw1_cn') buildCw1Keypad(false);
+        else if (model.layout === 'cw1_en') buildCw1Keypad(true);
+        else buildEsPlusKeypad();
+      }
+
+      /* Model Switcher UI */
+      function renderModelList() {
+        const box = $('model-list');
+        box.innerHTML = '';
+        const groups = new Map();
+        for (const m of MODELS) {
+          if (!groups.has(m.gen)) groups.set(m.gen, []);
+          groups.get(m.gen).push(m);
+        }
+        for (const [gen, list] of groups.entries()) {
+          const title = document.createElement('div');
+          title.className = 'model-group-title';
+          title.textContent = gen;
+          box.appendChild(title);
+          const grid = document.createElement('div');
+          grid.className = 'model-grid';
+          for (const m of list) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'model-card' + (m.id === activeModelId ? ' active' : '');
+            btn.dataset.modelId = m.id;
+            btn.innerHTML = `<div><div class="model-card-name">${m.name}</div><div class="model-card-sub">${m.sub}</div></div><span class="model-badge">${m.id === activeModelId ? '当前' : m.tag}</span>`;
+            btn.onclick = () => {
+              $('modal-models').classList.remove('open');
+              if (m.id !== activeModelId) switchModel(m.id);
+            };
+            grid.appendChild(btn);
+          }
+          box.appendChild(grid);
+        }
+      }
+
+      /* Binary con_fig.bin parser (for custom ROM import) */
       class BinReader {
         constructor(u8) { this.v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); this.b = u8; this.o = 0; this.eof = false; }
         get remain() { return this.b.byteLength - this.o; }
@@ -1145,13 +1961,10 @@
         str() { const n = this.u64(); if (n < 0 || n > this.remain) { this.eof = true; return ''; } const s = new TextDecoder().decode(this.b.subarray(this.o, this.o + n)); this.o += n; return s; }
         vec() { const n = this.u64(); if (n < 0 || n > this.remain + 1 || n > 100000) { this.eof = true; return []; } return Array.from({ length: n }); }
       }
-
       function parseConfigBin(u8) {
         const r = new BinReader(u8);
         const header = r.str();
-        if (!/Emulator Configuration file v\d+/.test(header)) {
-          throw new Error('无效的 con_fig.bin 文件头');
-        }
+        if (!/Emulator Configuration file v\d+/.test(header)) throw new Error('无效的 con_fig.bin 文件头');
         const cfg = {};
         cfg.csr_mask = r.u16();
         cfg.hardware_id = r.u16();
@@ -1170,9 +1983,7 @@
         cfg.flash_path = r.str();
         cfg.legacy_ko = false;
         if (!r.eof && r.remain >= 6) {
-          r.bool(); // enable_new_screen
-          r.bool(); // is_sample_rom
-          cfg.legacy_ko = r.bool();
+          r.bool(); r.bool(); cfg.legacy_ko = r.bool();
         }
         return cfg;
       }
@@ -1181,9 +1992,9 @@
       let Module = null;
       let coreReady = false;
       let emuRunning = false;
-      let activeCfg = null;
-      let activeModelId = 'fx-991cncw';
-      let lcdW = 192, lcdH = 63;
+      let activeModel = MODELS[0];
+      let activeModelId = MODELS[0].id;
+      let lcdCanvasW = 192, lcdCanvasH = 63;
       let lcdImgData = null;
       let lastStatusSig = '';
       let lastQr = '';
@@ -1191,7 +2002,8 @@
       let rafId = 0;
       let currentLcdTint = 'classic';
       let screenShadow = true;
-      const pressedSet = new Set();
+      let switching = false;
+      const romCache = new Map();
 
       const lcdCanvas = $('lcd-canvas');
       const lcdCtx = lcdCanvas.getContext('2d');
@@ -1204,6 +2016,24 @@
         const ptr = Module._malloc(Math.max(1, u8.length));
         if (u8.length) Module.HEAPU8.set(u8, ptr);
         return ptr;
+      }
+
+      async function loadModelRom(model) {
+        if (romCache.has(model.id)) return romCache.get(model.id);
+        let bytes;
+        if (window.__casioEarly && window.__casioEarly.modelId === model.id && window.__casioEarly.romP) {
+          const p = window.__casioEarly.romP;
+          window.__casioEarly.romP = null;
+          bytes = await p;
+        } else {
+          const u = window.__casioUtil;
+          const cache = u ? await u.cacheP : null;
+          const res = u ? await u.fetchCached(cache, model.romUrl) : await fetch(model.romUrl);
+          if (!res.ok) throw new Error('HTTP ' + res.status + ' loading ' + model.name);
+          bytes = u ? await u.streamGzip(res, model.romHintBytes) : new Uint8Array(await res.arrayBuffer());
+        }
+        romCache.set(model.id, bytes);
+        return bytes;
       }
 
       function pressKey(kiko, down) {
@@ -1233,17 +2063,33 @@
         }
       });
 
-      /* Desktop physical keyboard mapping */
-      const KEY_TO_KIKO = {
-        '0': 0x64, '1': 0x00, '2': 0x10, '3': 0x20, '4': 0x01, '5': 0x11, '6': 0x21,
-        '7': 0x02, '8': 0x12, '9': 0x22, '.': 0x63, '+': 0x30, '-': 0x40, '*': 0x31, '/': 0x41,
-        '(': 0x43, ')': 0x53, 'x': 0x04, 'X': 0x04,
-        'Enter': 0x60, 'Backspace': 0x32, 'Delete': 0x32, ' ': 0x42, 'Escape': 0x16,
-        'ArrowUp': 0x37, 'ArrowDown': 0x35, 'ArrowLeft': 0x26, 'ArrowRight': 0x46,
-        'PageUp': 0x57, 'PageDown': 0x56, 'Home': 0x17, 'F1': 0xff,
-        'Shift': 0x05, 's': 0x13, 'c': 0x23, 't': 0x33, 'r': 0x24, 'f': 0x14, 'p': 0x34,
-        'l': 0x54, 'o': 0x36, 'm': 0x45, 'v': 0x15
-      };
+      /* Dynamic physical keyboard mapping across all 3 families */
+      function getKeyToKiko(family) {
+        if (family === 'cw2') {
+          return {
+            '0': 0x64, '1': 0x00, '2': 0x10, '3': 0x20, '4': 0x01, '5': 0x11, '6': 0x21,
+            '7': 0x02, '8': 0x12, '9': 0x22, '.': 0x63, '+': 0x30, '-': 0x40, '*': 0x31, '/': 0x41,
+            '(': 0x43, ')': 0x53, 'x': 0x04, 'X': 0x04,
+            'Enter': 0x60, 'Backspace': 0x32, 'Delete': 0x32, ' ': 0x42, 'Escape': 0x16,
+            'ArrowUp': 0x37, 'ArrowDown': 0x35, 'ArrowLeft': 0x26, 'ArrowRight': 0x46,
+            'PageUp': 0x57, 'PageDown': 0x56, 'Home': 0x17, 'F1': 0xff,
+            'Shift': 0x05, 's': 0x13, 'c': 0x23, 't': 0x33, 'r': 0x24, 'f': 0x14, 'p': 0x34,
+            'l': 0x54, 'o': 0x36, 'm': 0x45, 'v': 0x15
+          };
+        }
+        return {
+          '0': 0x64, '1': 0x00, '2': 0x10, '3': 0x20, '4': 0x01, '5': 0x11, '6': 0x21,
+          '7': 0x02, '8': 0x12, '9': 0x22, '.': 0x63, '+': 0x30, '-': 0x40, '*': 0x31, '/': 0x41,
+          '(': 0x23, ')': 0x33, '=': 0x60,
+          'Enter': 0x60, 'Backspace': 0x32, 'Delete': 0x32, ' ': 0x42, 'Escape': 0x42,
+          'ArrowUp': 0x27, 'ArrowDown': 0x36, 'ArrowLeft': 0x26, 'ArrowRight': 0x37,
+          'F1': 0xff, 'Shift': 0x07, 'a': 0x17, 'm': 0x47,
+          's': family === 'esplus' ? 0x34 : 0x34,
+          'c': family === 'esplus' ? 0x44 : 0x44,
+          't': family === 'esplus' ? 0x54 : 0x54,
+          'r': 0x15, 'f': 0x05, 'p': 0x35
+        };
+      }
       const heldDomKeys = new Map();
       window.addEventListener('keydown', (e) => {
         if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
@@ -1252,7 +2098,7 @@
           return;
         }
         if (e.ctrlKey || e.metaKey || e.altKey) return;
-        const kiko = KEY_TO_KIKO[e.key];
+        const kiko = getKeyToKiko(activeModel.family)[e.key];
         if (kiko === undefined) return;
         e.preventDefault();
         if (e.repeat) return;
@@ -1267,35 +2113,52 @@
         }
       });
 
-      /* LCD frame & status render loop */
+      /* LCD frame & status render loop (handles CW2 192x63 4-gray, CW1 192x63, ES PLUS 96x31 cropped) */
       function renderFrame() {
         if (!coreReady || !Module) return;
         try { ccall('casioemu_core_update_frame'); } catch (_) { return; }
-        const w = ccall('casioemu_core_frame_width');
-        const h = ccall('casioemu_core_frame_height');
-        if (w <= 0 || h <= 0) return;
-        if (w !== lcdW || h !== lcdH) {
-          lcdW = w; lcdH = h;
-          lcdCanvas.width = w; lcdCanvas.height = h;
-          lcdImgData = lcdCtx.createImageData(w, h);
+        const srcW = ccall('casioemu_core_frame_width');
+        const srcH = ccall('casioemu_core_frame_height');
+        if (srcW <= 0 || srcH <= 0) return;
+
+        const outW = Math.min(srcW, activeModel.lcdCropW || srcW);
+        const outH = srcH;
+        if (outW !== lcdCanvasW || outH !== lcdCanvasH) {
+          lcdCanvasW = outW; lcdCanvasH = outH;
+          lcdCanvas.width = outW; lcdCanvas.height = outH;
+          lcdCanvas.style.aspectRatio = outW + ' / ' + outH;
+          lcdImgData = lcdCtx.createImageData(outW, outH);
         }
         const ptr = ccall('casioemu_core_frame_ptr');
         if (ptr) {
-          if (!lcdImgData) lcdImgData = lcdCtx.createImageData(w, h);
-          const src = Module.HEAPU8.subarray(ptr, ptr + w * h * 4);
+          if (!lcdImgData) lcdImgData = lcdCtx.createImageData(outW, outH);
+          const src = Module.HEAPU8.subarray(ptr, ptr + srcW * srcH * 4);
           const dst = lcdImgData.data;
-          // ClassWiz II outputs baseline alpha ~71 for OFF pixels (4-level: 71, 135, 199, 255).
-          // Subtract baseline so OFF pixels are transparent and LCD renders crystal-clear.
-          const isCw2 = !activeCfg || activeCfg.hardware_id === 5;
-          for (let i = 0; i < dst.length; i += 4) {
-            dst[i] = src[i];
-            dst[i + 1] = src[i + 1];
-            dst[i + 2] = src[i + 2];
-            const a = src[i + 3];
-            if (isCw2) {
-              dst[i + 3] = a <= 76 ? 0 : Math.min(255, Math.round(((a - 71) / 184) * 255));
-            } else {
-              dst[i + 3] = a;
+          const base = activeModel.lcdAlphaBase;
+          const span = Math.max(1, (activeModel.lcdAlphaMax || 255) - base);
+          const cutoff = base + 8;
+
+          if (outW === srcW) {
+            for (let i = 0; i < dst.length; i += 4) {
+              dst[i] = src[i];
+              dst[i + 1] = src[i + 1];
+              dst[i + 2] = src[i + 2];
+              const a = src[i + 3];
+              dst[i + 3] = a <= cutoff ? 0 : Math.min(255, Math.round(((a - base) / span) * 255));
+            }
+          } else {
+            for (let y = 0; y < outH; y++) {
+              const sRow = y * srcW * 4;
+              const dRow = y * outW * 4;
+              for (let x = 0; x < outW; x++) {
+                const si = sRow + x * 4;
+                const di = dRow + x * 4;
+                dst[di] = src[si];
+                dst[di + 1] = src[si + 1];
+                dst[di + 2] = src[si + 2];
+                const a = src[si + 3];
+                dst[di + 3] = a <= cutoff ? 0 : Math.min(255, Math.round(((a - base) / span) * 255));
+              }
             }
           }
           lcdCtx.putImageData(lcdImgData, 0, 0);
@@ -1305,7 +2168,7 @@
         const pSt = nSt ? ccall('casioemu_core_status_alpha_ptr') : 0;
         if (nSt > 0 && pSt) {
           const alpha = Module.HEAPU8.subarray(pSt, pSt + nSt);
-          const thresh = (!activeCfg || activeCfg.hardware_id === 5) ? 120 : 16;
+          const thresh = activeModel.statusThresh || 120;
           const onArr = [];
           for (let i = 0; i < statusEls.length && i < alpha.length; i++) {
             if (alpha[i] > thresh) onArr.push(i);
@@ -1319,9 +2182,8 @@
           }
         }
 
-        /* Periodic QR detection */
         qrTick = (qrTick + 1) & 31;
-        if (qrTick === 0) {
+        if (qrTick === 0 && activeModel.hardwareId >= 4) {
           try {
             const done = ccall('casioemu_core_qr_update');
             if (done === 1) {
@@ -1341,17 +2203,17 @@
         rafId = requestAnimationFrame(loop);
       }
 
-      /* RAM auto-persistence */
+      /* Persistent RAM auto-save/restore (using real WASM exports) */
       function ramKey() { return 'casio_ram_' + activeModelId; }
       function saveRamAuto() {
         if (!coreReady || !Module) return;
         try {
-          const sz = ccall('casioemu_core_user_ram_size');
-          if (!sz || sz <= 0) return;
+          const sz = ccall('casioemu_core_persistent_ram_size');
+          if (!sz || sz <= 0 || sz > 4 * 1024 * 1024) return;
           const p = Module._malloc(sz);
-          const n = ccall('casioemu_core_save_user_ram', 'number', ['number', 'number'], [p, sz]);
-          if (n > 0) {
-            const u8 = Module.HEAPU8.slice(p, p + n);
+          const rc = ccall('casioemu_core_save_persistent_ram', 'number', ['number', 'number'], [p, sz]);
+          if (rc === 0) {
+            const u8 = Module.HEAPU8.slice(p, p + sz);
             let bin = '';
             for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
             localStorage.setItem(ramKey(), btoa(bin));
@@ -1364,16 +2226,18 @@
         try {
           const raw = localStorage.getItem(ramKey());
           if (!raw) return;
+          const sz = ccall('casioemu_core_persistent_ram_size');
           const bin = atob(raw);
+          if (!sz || bin.length !== sz) return;
           const u8 = new Uint8Array(bin.length);
           for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
           const p = passBytes(u8);
-          ccall('casioemu_core_load_user_ram', 'number', ['number', 'number'], [p, u8.length]);
+          ccall('casioemu_core_load_persistent_ram', 'number', ['number', 'number'], [p, u8.length]);
           Module._free(p);
         } catch (_) {}
       }
 
-      /* Snapshots in IndexedDB */
+      /* Snapshots in IndexedDB (tagged with modelId) */
       const SNAP_DB = 'casio_991cw_snaps';
       const SNAP_STORE = 'snaps';
       let snapDbP = null;
@@ -1436,13 +2300,19 @@
           const row = document.createElement('div');
           row.className = 'snap-row';
           const dt = new Date(s.ts).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-          row.innerHTML = `<div class="snap-meta"><div class="snap-name"></div><div class="snap-time">${dt} · ${(s.bytes.byteLength / 1024).toFixed(0)} KB</div></div>
+          const mInfo = MODEL_MAP.get(s.modelId || 'fx-991cncw');
+          const mLabel = mInfo ? mInfo.name : (s.modelId || 'fx-991CN CW');
+          row.innerHTML = `<div class="snap-meta"><div class="snap-name"></div><div class="snap-time">${mLabel} · ${dt} · ${(s.bytes.byteLength / 1024).toFixed(0)} KB</div></div>
             <button type="button" class="action-btn primary" data-act="load">恢复</button>
             <button type="button" class="action-btn" data-act="exp">导出</button>
             <button type="button" class="action-btn danger" data-act="del">删</button>`;
           row.querySelector('.snap-name').textContent = s.name;
-          row.querySelector('[data-act="load"]').onclick = () => {
+          row.querySelector('[data-act="load"]').onclick = async () => {
             if (!coreReady) return;
+            const targetModel = s.modelId || 'fx-991cncw';
+            if (targetModel !== activeModelId && MODEL_MAP.has(targetModel)) {
+              await switchModel(targetModel, true);
+            }
             const u8 = new Uint8Array(s.bytes);
             const p = passBytes(u8);
             const rc = ccall('casioemu_core_load_snapshot', 'number', ['number', 'number'], [p, u8.length]);
@@ -1467,7 +2337,7 @@
         }
       }
 
-      /* Apply display preferences */
+      /* Display preferences */
       function applyDisplayPrefs() {
         const rgb = LCD_INK_COLORS[currentLcdTint] || LCD_INK_COLORS.classic;
         if (coreReady && Module) {
@@ -1475,11 +2345,22 @@
           ccall('casioemu_core_set_screen_shadow', 'number', ['number', 'number'], [screenShadow ? 1 : 0, 0.85]);
         }
       }
+      const THEME_META_COLORS = { obsidian: '#262b33', ivory: '#f7f8fa', glacier: '#26384e' };
       function setTheme(name) {
         document.documentElement.setAttribute('data-theme', name);
+        const mtc = $('meta-theme-color');
+        if (mtc) mtc.setAttribute('content', THEME_META_COLORS[name] || '#262b33');
         document.querySelectorAll('[data-set-theme]').forEach((b) => b.classList.toggle('active', b.dataset.setTheme === name));
         try { localStorage.setItem('casio_theme', name); } catch (_) {}
       }
+      function syncViewportHeight() {
+        const vh = Math.round((window.visualViewport && window.visualViewport.height) || window.innerHeight || 0);
+        if (vh > 100) document.documentElement.style.setProperty('--app-vh', vh + 'px');
+      }
+      syncViewportHeight();
+      window.addEventListener('resize', syncViewportHeight);
+      window.addEventListener('orientationchange', () => setTimeout(syncViewportHeight, 120));
+      if (window.visualViewport) window.visualViewport.addEventListener('resize', syncViewportHeight);
       function setLcdTint(name) {
         currentLcdTint = name;
         document.documentElement.setAttribute('data-lcd', name);
@@ -1489,18 +2370,37 @@
       }
 
       /* Boot a model into CasioEmuCore WASM */
-      function bootModel(modelId, cfg, romBytes) {
+      function bootModel(model, romBytes) {
         if (!Module) return;
-        activeModelId = modelId;
-        activeCfg = cfg;
+        activeModel = model;
+        activeModelId = model.id;
+        lastStatusSig = '';
+        lastQr = '';
+        $('btn-qr').style.display = 'none';
+
+        buildStatusBar(model.family);
+        buildKeypad(model);
+        lcdCanvasW = model.lcdW;
+        lcdCanvasH = model.lcdH;
+        lcdCanvas.width = model.lcdW;
+        lcdCanvas.height = model.lcdH;
+        lcdCanvas.style.aspectRatio = model.lcdW + ' / ' + model.lcdH;
+        lcdImgData = lcdCtx.createImageData(model.lcdW, model.lcdH);
+        $('lcd-badge').textContent = model.badge;
+        $('chassis-model').textContent = model.name;
+        $('chassis-sub').textContent = model.sub.split('·')[0].trim();
+        $('settings-cur-model').textContent = model.name + ' · ' + model.sub.split('·')[0].trim();
+        $('calc-chassis').setAttribute('aria-label', 'CASIO ' + model.name);
+        document.title = 'CASIO ' + model.name + ' — 多型号科学计算器模拟器';
+
         const rp = passBytes(romBytes);
-        ccall('casioemu_core_set_model_id', 'number', ['string'], [modelId]);
-        const rc = ccall(
-          'casioemu_core_init_real_rom',
-          'number',
-          ['number', 'number', 'number', 'number', 'number'],
-          [rp, romBytes.length, cfg.pd_value || 0, cfg.hardware_id || 5, cfg.legacy_ko ? 1 : 0]
-        );
+        ccall('casioemu_core_set_model_id', 'number', ['string'], [model.id]);
+        let rc;
+        if (model.initMode === 'sim') {
+          rc = ccall('casioemu_core_init_sim_rom', 'number', ['number', 'number', 'number', 'number', 'number', 'number'], [rp, romBytes.length, 0, model.pdValue || 0, model.hardwareId, model.legacyKo ? 1 : 0]);
+        } else {
+          rc = ccall('casioemu_core_init_real_rom', 'number', ['number', 'number', 'number', 'number', 'number'], [rp, romBytes.length, model.pdValue || 0, model.hardwareId, model.legacyKo ? 1 : 0]);
+        }
         Module._free(rp);
         if (rc !== 0) throw new Error('WASM 核心初始化失败 (rc=' + rc + ')');
 
@@ -1510,11 +2410,9 @@
         coreReady = true;
 
         const rawVer = (() => { try { return ccall('casioemu_core_rom_version', 'string') || ''; } catch (_) { return ''; } })();
-        const cleanVer = /^[\x20-\x7e]{2,20}$/.test(rawVer.trim()) ? ('ROM ' + rawVer.trim()) : 'EY-027A · 中文版';
-        $('tb-model-name').textContent = cfg.model_name || modelId;
-        $('chassis-model').textContent = cfg.model_name || modelId;
-        $('tb-ver').textContent = cleanVer;
+        const cleanVer = /^[\x20-\x7e]{2,20}$/.test(rawVer.trim()) ? ('ROM ' + rawVer.trim()) : model.tag;
         $('status-dot').className = 'tb-dot ok';
+        $('status-dot').title = '运行中 · ' + cleanVer;
         $('lcd-loading').classList.add('hide');
 
         restoreRamAuto();
@@ -1526,6 +2424,36 @@
         if (!rafId) rafId = requestAnimationFrame(loop);
       }
 
+      async function switchModel(modelId, skipRestoreRam) {
+        const model = MODEL_MAP.get(modelId);
+        if (!model || !Module || switching) return;
+        switching = true;
+        $('lcd-loading').textContent = '正在切换至 ' + model.name + '…';
+        $('lcd-loading').classList.remove('hide');
+        $('status-dot').className = 'tb-dot';
+        try {
+          if (coreReady) {
+            saveRamAuto();
+            releaseAllKeys();
+            try { ccall('casioemu_core_stop'); } catch (_) {}
+            try { ccall('casioemu_core_shutdown'); } catch (_) {}
+            coreReady = false;
+            emuRunning = false;
+          }
+          const romBytes = await loadModelRom(model);
+          bootModel(model, romBytes);
+          try { localStorage.setItem('casio_model', model.id); } catch (_) {}
+          if (!skipRestoreRam) toast('已切换至 ' + model.name);
+        } catch (err) {
+          console.error('[casio] switch failed:', err);
+          $('status-dot').className = 'tb-dot err';
+          $('lcd-loading').textContent = '切换失败：' + (err.message || err);
+          toast('切换失败：' + (err.message || err), 3000);
+        } finally {
+          switching = false;
+        }
+      }
+
       function updatePauseIcon() {
         $('ico-pause').innerHTML = emuRunning
           ? '<path d="M8 5v14M16 5v14"/>'
@@ -1533,6 +2461,12 @@
       }
 
       /* Toolbar & Modal Bindings */
+      $('btn-models').onclick = () => { renderModelList(); $('modal-models').classList.add('open'); };
+      $('btn-open-models').onclick = () => {
+        $('modal-settings').classList.remove('open');
+        renderModelList();
+        $('modal-models').classList.add('open');
+      };
       $('btn-pause').onclick = () => {
         if (!coreReady) return;
         if (emuRunning) { ccall('casioemu_core_stop'); emuRunning = false; saveRamAuto(); toast('已暂停'); }
@@ -1580,7 +2514,7 @@
         if (!ptr || len <= 0) { toast('快照为空'); return; }
         const bytes = Module.HEAPU8.slice(ptr, ptr + len).buffer;
         const name = ($('inp-snap-name').value || '').trim() || ('快照 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }));
-        await putSnap({ id: 's_' + Date.now(), name, ts: Date.now(), bytes });
+        await putSnap({ id: 's_' + Date.now(), modelId: activeModelId, name, ts: Date.now(), bytes });
         $('inp-snap-name').value = '';
         await renderSnapList();
         toast('已保存快照「' + name + '」');
@@ -1598,10 +2532,10 @@
       };
       $('btn-ram-clear').onclick = () => {
         localStorage.removeItem(ramKey());
-        toast('已清除本地 RAM 记忆，复位生效');
+        toast('已清除当前型号 RAM 记忆');
       };
 
-      /* Custom ROM import (ready for fx-991CN CW II dump!) */
+      /* Custom ROM import */
       $('inp-custom-rom').onchange = async (e) => {
         const files = Array.from(e.target.files || []);
         e.target.value = '';
@@ -1611,29 +2545,47 @@
         if (!romF) { toast('请选择包含 rom.bin 的文件'); return; }
         try {
           const romBytes = new Uint8Array(await romF.arrayBuffer());
-          let cfg = activeCfg ? { ...activeCfg } : { hardware_id: 5, pd_value: 0, legacy_ko: false, model_name: romF.name.replace(/\.bin$/i, '') };
-          if (cfgF) cfg = parseConfigBin(new Uint8Array(await cfgF.arrayBuffer()));
-          else cfg.model_name = romF.name.replace(/\.bin$/i, '');
-          bootModel('custom-' + Date.now(), cfg, romBytes);
+          const cfg = cfgF ? parseConfigBin(new Uint8Array(await cfgF.arrayBuffer())) : { hardware_id: 5, pd_value: 0, legacy_ko: false, model_name: romF.name.replace(/\.bin$/i, ''), real_hardware: true };
+          const hw = cfg.hardware_id || 5;
+          const customModel = {
+            id: 'custom-' + Date.now(),
+            name: cfg.model_name || romF.name.replace(/\.bin$/i, ''),
+            sub: '自定义 ROM',
+            badge: hw === 3 ? 'NATURAL-V.P.A.M.' : 'CLASSWIZ',
+            tag: 'Custom',
+            layout: hw === 5 ? 'cw2_cn' : (hw === 4 ? 'cw1_cn' : 'esplus'),
+            family: hw === 5 ? 'cw2' : (hw === 4 ? 'cw1' : 'esplus'),
+            hardwareId: hw,
+            initMode: cfg.real_hardware === false ? 'sim' : 'real',
+            pdValue: cfg.pd_value || 0,
+            legacyKo: !!cfg.legacy_ko,
+            lcdW: hw === 3 ? 96 : 192,
+            lcdH: hw === 3 ? 31 : 63,
+            lcdCropW: hw === 3 ? 96 : 192,
+            lcdAlphaBase: hw === 5 ? 71 : (hw === 4 ? 81 : 30),
+            lcdAlphaMax: hw === 3 ? 212 : 255,
+            statusThresh: hw === 5 ? 120 : (hw === 4 ? 150 : 100)
+          };
+          if (coreReady) {
+            try { ccall('casioemu_core_stop'); } catch (_) {}
+            try { ccall('casioemu_core_shutdown'); } catch (_) {}
+            coreReady = false;
+          }
+          bootModel(customModel, romBytes);
           $('modal-settings').classList.remove('open');
-          toast('已载入自定义 ROM：' + (cfg.model_name || romF.name));
+          toast('已载入自定义 ROM：' + customModel.name);
         } catch (err) {
           toast('导入失败：' + (err.message || err), 3200);
         }
       };
       $('btn-restore-builtin').onclick = async () => {
-        try {
-          const [rom, cfgU8] = await Promise.all([window.__casioEarly.romP, window.__casioEarly.cfgP]);
-          bootModel('fx-991cncw', parseConfigBin(cfgU8), rom);
-          $('modal-settings').classList.remove('open');
-          toast('已恢复内置 fx-991CN CW');
-        } catch (err) {
-          toast('恢复失败：' + (err.message || err));
-        }
+        $('modal-settings').classList.remove('open');
+        await switchModel('fx-991cncw');
       };
 
-      /* Expose lightweight read-only inspection & testing hook */
+      /* Inspection & automated test hook */
       window.casioDebug = {
+        models: MODELS.map((m) => m.id),
         getState: () => {
           if (!coreReady || !Module) return { ready: false };
           const nSt = ccall('casioemu_core_status_alpha_len');
@@ -1643,12 +2595,15 @@
             ready: coreReady,
             running: emuRunning,
             model: activeModelId,
+            family: activeModel.family,
             romVersion: (() => { try { return ccall('casioemu_core_rom_version', 'string') || ''; } catch (_) { return ''; } })(),
-            lcdW, lcdH,
+            lcdW: lcdCanvasW,
+            lcdH: lcdCanvasH,
             cpuTime: ccall('casioemu_core_cpu_time'),
             statusAlpha
           };
         },
+        switchModel: (id) => switchModel(id),
         tapKey: (kiko, holdMs = 80) => new Promise((resolve) => {
           pressKey(kiko, true);
           setTimeout(() => { pressKey(kiko, false); resolve(); }, holdMs);
@@ -1663,23 +2618,29 @@
         if (savedLcd) setLcdTint(savedLcd);
       } catch (_) {}
 
+      const initialId = (window.__casioEarly && MODEL_MAP.has(window.__casioEarly.modelId))
+        ? window.__casioEarly.modelId
+        : 'fx-991cncw';
+      const initialModel = MODEL_MAP.get(initialId);
+      buildStatusBar(initialModel.family);
+      buildKeypad(initialModel);
+      $('chassis-model').textContent = initialModel.name;
+      $('chassis-sub').textContent = initialModel.sub.split('·')[0].trim();
+      $('lcd-badge').textContent = initialModel.badge;
+
       async function boot() {
         try {
-          if (typeof CasioEmuCoreModule !== 'function') {
-            throw new Error('CasioEmuCore.js 未加载');
-          }
-          const [mod, romBytes, cfgBytes] = await Promise.all([
+          if (typeof CasioEmuCoreModule !== 'function') throw new Error('CasioEmuCore.js 未加载');
+          const [mod, romBytes] = await Promise.all([
             CasioEmuCoreModule(),
-            window.__casioEarly.romP,
-            window.__casioEarly.cfgP
+            loadModelRom(initialModel)
           ]);
           Module = mod;
-          const cfg = parseConfigBin(cfgBytes);
-          bootModel('fx-991cncw', cfg, romBytes);
+          bootModel(initialModel, romBytes);
         } catch (err) {
-          console.error('[casio-991cw] boot failed:', err);
+          console.error('[casio] boot failed:', err);
           $('status-dot').className = 'tb-dot err';
-          $('tb-ver').textContent = '启动失败';
+          $('status-dot').title = '启动失败';
           $('lcd-loading').textContent = '启动失败：' + (err.message || err);
         }
       }
