@@ -7,14 +7,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="CASIO fx" />
-  <title>CASIO fx-991CN CW — 多型号科学计算器模拟器</title>
+  <title>CASIO fx</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <script>
     /* Early parallel preloader: stream-decompress the saved/default ROM before WASM boot */
     (function () {
-      var CACHE = 'casio-991cw-v6';
+      var CACHE = 'casio-991cw-v7';
       var ROM_HINTS = {
         'fx-991cncw':   { url: './roms/fx-991cncw/rom.bin.gz',   bytes: 1048576 },
         'fx-991cw':     { url: './roms/fx-991cw/rom.bin.gz',     bytes: 524288  },
@@ -2497,7 +2497,7 @@
         $('chassis-sub').textContent = model.sub.split('·')[0].trim();
         $('settings-cur-model').textContent = model.name + ' · ' + model.sub.split('·')[0].trim();
         $('calc-chassis').setAttribute('aria-label', 'CASIO ' + model.name);
-        document.title = 'CASIO ' + model.name + ' — 多型号科学计算器模拟器';
+        document.title = 'CASIO ' + model.name;
 
         const rp = passBytes(romBytes);
         ccall('casioemu_core_set_model_id', 'number', ['string'], [model.id]);
