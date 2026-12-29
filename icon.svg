@@ -1,27 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <defs>
-    <linearGradient id="bg" x1="16" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse">
+    <linearGradient id="bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#2a303c"/>
       <stop offset="100%" stop-color="#131720"/>
     </linearGradient>
-    <linearGradient id="lcd" x1="28" y1="26" x2="100" y2="54" gradientUnits="userSpaceOnUse">
+    <linearGradient id="lcd" x1="18" y1="24" x2="110" y2="56" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#d4dfd2"/>
       <stop offset="100%" stop-color="#bcc9ba"/>
     </linearGradient>
   </defs>
-  <rect x="18" y="8" width="92" height="112" rx="18" fill="url(#bg)" stroke="#3f485a" stroke-width="2.5"/>
-  <rect x="64" y="16" width="34" height="7" rx="2.5" fill="#2d1e1c" stroke="#475569" stroke-width="0.8"/>
-  <rect x="28" y="29" width="72" height="27" rx="5" fill="#0c1017"/>
-  <rect x="31" y="32" width="66" height="21" rx="3" fill="url(#lcd)"/>
-  <text x="64" y="47" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="11.5" font-weight="700" fill="#1e345a">fx-991</text>
-  <circle cx="38" cy="70" r="6" fill="#2563eb"/>
-  <circle cx="56" cy="70" r="6" fill="#374151"/>
-  <circle cx="74" cy="70" r="6" fill="#374151"/>
-  <circle cx="91" cy="70" r="6" fill="#374151"/>
-  <rect x="31" y="84" width="16" height="10" rx="5" fill="#4b5563"/>
-  <rect x="52" y="84" width="16" height="10" rx="5" fill="#4b5563"/>
-  <rect x="73" y="84" width="24" height="10" rx="5" fill="#64748b"/>
-  <rect x="31" y="99" width="16" height="10" rx="5" fill="#4b5563"/>
-  <rect x="52" y="99" width="16" height="10" rx="5" fill="#4b5563"/>
-  <rect x="73" y="99" width="24" height="10" rx="5" fill="#cbd5e1"/>
+  <rect width="128" height="128" fill="url(#bg)"/>
+  <rect x="66" y="10" width="44" height="8" rx="3" fill="#2d1e1c" stroke="#475569" stroke-width="1"/>
+  <rect x="16" y="24" width="96" height="33" rx="6" fill="#0c1017"/>
+  <rect x="20" y="28" width="88" height="25" rx="4" fill="url(#lcd)"/>
+  <text x="64" y="46" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="14.5" font-weight="700" fill="#1e345a">fx-991</text>
+  <circle cx="29" cy="74" r="7.5" fill="#2563eb"/>
+  <circle cx="52" cy="74" r="7.5" fill="#374151"/>
+  <circle cx="75" cy="74" r="7.5" fill="#374151"/>
+  <circle cx="98" cy="74" r="7.5" fill="#374151"/>
+  <rect x="19" y="90" width="21" height="12" rx="6" fill="#4b5563"/>
+  <rect x="46" y="90" width="21" height="12" rx="6" fill="#4b5563"/>
+  <rect x="73" y="90" width="36" height="12" rx="6" fill="#64748b"/>
+  <rect x="19" y="108" width="21" height="12" rx="6" fill="#4b5563"/>
+  <rect x="46" y="108" width="21" height="12" rx="6" fill="#4b5563"/>
+  <rect x="73" y="108" width="36" height="12" rx="6" fill="#cbd5e1"/>
 </svg>

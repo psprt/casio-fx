@@ -1,9 +1,10 @@
-const CACHE = 'casio-991cw-v7';
+const CACHE = 'casio-991cw-v8';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './icon.svg',
+  './favicon-32.png',
   './icon-192.png',
   './icon-512.png',
   './CasioEmuCore.js',
